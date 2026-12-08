@@ -1,0 +1,11 @@
+**/target
+**/*.rs.bk
+Cargo.lock
+bin/
+pkg/
+wasm-pack.log
+cli/target
+.DS_Store
+data
+**/__pycache__/
+__pycache__
