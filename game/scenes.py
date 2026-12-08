@@ -31,13 +31,15 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
+import math
+import os
 import time
 
 from collections import deque
 
 import pyglet
 from pyglet import gl
-from pyglet.graphics import Group
+from pyglet.graphics import Group, ShaderGroup
 from pyglet.math import Mat4
 from pyglet.media import Player
 from pyglet.sprite import Sprite
@@ -50,6 +52,7 @@ from .blocks import (
     COBBLESTONE,
     DIRT,
     DIRT_WITH_GRASS,
+    FACES,
     LEAVES,
     SAND,
     SNOW,
@@ -58,7 +61,10 @@ from .blocks import (
 )
 from .config import (
     FLYING,
+    FLYING_SPEED,
     FOG_END,
+    GRAVITY,
+    HILLS_ON,
     INFO_LABEL_FONTSIZE,
     JUMP_SPEED,
     LOOK_SPEED_X,
@@ -66,22 +72,54 @@ from .config import (
     NODE_SELECTOR,
     PLAYER_HEIGHT,
     RUNNING,
+    RUNNING_SPEED,
+    SECTOR_RADIUS_XZ,
+    SECTOR_RADIUS_Y,
     SECTOR_SIZE,
+    TERMINAL_VELOCITY,
     TOGGLE_GUI,
     TOGGLE_INFO_LABEL,
+    WALKING_SPEED,
 )
-from .graphics import BlockGroup
+from .graphics import BlockGroup, sight_vector
 from .genworld import WorldGenerator
-from .utilities import cube_vertices, sectorize
+from .utilities import cube_vertices, normalize, sectorize
 from .world import Model
+
+
+class _NullAudioPlayer:
+    """Silent stand-in used when no audio device is available."""
+
+    volume = 1.0
+    playing = False
+
+    def queue(self, source):
+        return None
+
+    def play(self):
+        self.playing = True
+
+    def next_source(self):
+        return None
+
+    def position(self, *args, **kwargs):
+        return None
 
 
 class AudioEngine:
     """A high level audio engine for easily playing SFX and Music."""
 
     def __init__(self, channels=5):
-        self.sfx_players = deque([Player() for _ in range(channels)], maxlen=channels)
-        self.music_player = Player()
+        try:
+            self.sfx_players = deque(
+                [Player() for _ in range(channels)], maxlen=channels)
+            self.music_player = Player()
+        except Exception:
+            # Headless / CI / remote sessions may have no audio backend; the
+            # game logic and the automated probes must keep running.
+            self.sfx_players = deque(
+                [_NullAudioPlayer() for _ in range(channels)], maxlen=channels)
+            self.music_player = _NullAudioPlayer()
 
     def set_volume(self, percentage):
         """Set the audio volume, as a percentage of 1 to 100.
@@ -210,8 +248,9 @@ class MenuScene(Scene):
 
     def on_resize(self, width, height):
         """Event handler for the Window.on_resize event."""
-        # Keep the graphics centered on resize
-        self.title_graphic.position = width//2, height
+        # Keep the graphics centered on resize. pyglet 2 Sprite.position
+        # requires a 3-tuple (x, y, z).
+        self.title_graphic.position = (width // 2, height, 0)
         self.start_label.x = width // 2
         self.start_label.y = height // 2
 
@@ -228,10 +267,19 @@ class GameScene(Scene):
         # A Batch is a collection of vertex lists for batched rendering.
         self.batch = pyglet.graphics.Batch()
 
+        # The shared default shader used by every world/HUD vertex list in
+        # this scene. pyglet 2 batches do not bind a program by themselves:
+        # the Group.set_state() callbacks are responsible for program.use().
+        self.world_program = pyglet.graphics.get_default_shader()
+
         # pyglet Groups manages setting/unsetting OpenGL state.
         self.block_group = BlockGroup(
-            self.window, pyglet.resource.texture('textures.png'), order=0)
-        self.hud_group = Group(order=1)
+            self.window, pyglet.resource.texture('textures.png'),
+            self.world_program, order=0)
+        # The crosshair is 2D screen-space geometry drawn with the same
+        # shader but a group that keeps the program bound while the UBO has
+        # been restored to the window's 2D projection by BlockGroup.
+        self.hud_group = ShaderGroup(self.world_program, order=1)
         self.ui_group = Group(order=2)
 
         # Whether or not the window exclusively captures the mouse.
@@ -292,20 +340,21 @@ class GameScene(Scene):
         # Instance of the model that handles the world.
         self.model = Model(batch=self.batch, group=self.block_group)
 
-        # The crosshairs at the center of the screen.
-        program = pyglet.graphics.get_default_shader()
-        self.reticle = program.vertex_list(
+        # The crosshairs at the center of the screen. The default shader
+        # declares a vec3 position attribute, so each of the 4 vertices needs
+        # 3 components (the initial values are replaced on resize anyway).
+        self.reticle = self.world_program.vertex_list(
             4,
             gl.GL_LINES,
             batch=self.batch,
-            group=self.ui_group,
-            position=('i', (0, 0, 0, 0, 0, 0, 0, 0)),
+            group=self.hud_group,
+            position=('i', (0,) * 12),
             colors=('Bn', (0,) * 16),
         )
 
         # The highlight around focused block.
         indices = [0, 1, 1, 2, 2, 3, 3, 0, 4, 7, 7, 6, 6, 5, 5, 4, 0, 4, 1, 7, 2, 6, 3, 5]
-        self.highlight = program.vertex_list_indexed(
+        self.highlight = self.world_program.vertex_list_indexed(
             24,
             gl.GL_LINES,
             indices,
@@ -352,17 +401,7 @@ class GameScene(Scene):
         the player is looking.
 
         """
-        x, y = self.rotation
-        # y ranges from -90 to 90, or -pi/2 to pi/2, so m ranges from 0 to 1 and
-        # is 1 when looking ahead parallel to the ground and 0 when looking
-        # straight up or down.
-        m = math.cos(math.radians(y))
-        # dy ranges from -1 to 1 and is -1 when looking straight down and 1 when
-        # looking straight up.
-        dy = math.sin(math.radians(y))
-        dx = math.cos(math.radians(x - 90)) * m
-        dz = math.sin(math.radians(x - 90)) * m
-        return dx, dy, dz
+        return sight_vector(self.rotation)
 
     def get_motion_vector(self):
         """ Returns the current motion vector indicating the velocity of the
@@ -407,10 +446,53 @@ class GameScene(Scene):
             dz = 0.0
         return dx, dy, dz
 
-    def init_player_on_summit(self):
-        """Make sure the sector containing the actor is loaded and place player on top."""
+    def _ensure_sector_for_position(self, position):
+        """Synchronously make sure the sector containing `position` exists.
+
+        Used during startup/load so collision and ground queries never face a
+        missing sector. Normal streaming still uses the background generator
+        for everything else.
+        """
         generator = self.model.generator
-        x, y, z = self.position
+        sector_position = sectorize(position)
+        if sector_position in self.model.sectors or generator is None:
+            return self.model.sectors.get(sector_position)
+        sector = generator.generate(sector_position)
+        self.model.register_sector(sector)
+        return sector
+
+    def _settle_player(self, steps=40, dt=1.0 / 120.0):
+        """Run a few physics sub-steps with no input so the player rests on
+        the ground before the first rendered frame / probe measurement."""
+        self.strafe = [0, 0]
+        for _ in range(steps):
+            self._update(dt)
+
+    def place_player_safely(self, position):
+        """Place a loaded/saved player without letting them fall into a
+        missing floor.
+
+        The sectors around the spawn point are materialized first (saved
+        blocks are already present; any gap is generated synchronously),
+        then gravity/collision is stepped briefly so the player comes to
+        rest on solid ground.
+        """
+        x, y, z = position
+        # Cover the vertical span the player body and the immediate ground
+        # queries can touch (player height is 2 blocks).
+        for yy in range(int(math.floor(y)) - 3, int(math.ceil(y)) + PLAYER_HEIGHT + 1):
+            self._ensure_sector_for_position((x, float(yy), z))
+        self.position = (float(x), float(y), float(z))
+        self.dy = 0.0
+        self._settle_player()
+        self.frustum_updated = True
+
+    def init_player_on_summit(self, start=None):
+        """Make sure the sector containing the actor is loaded and place the
+        player on top of the terrain with enough headroom."""
+        generator = self.model.generator
+        x, y, z = self.position if start is None else start
+        self.position = (x, y, z)
         free_height = 0
         limit = 100
         while free_height < PLAYER_HEIGHT and limit:
@@ -427,9 +509,11 @@ class GameScene(Scene):
             limit -= 1
 
         position = (x, y - PLAYER_HEIGHT + 1, z)
-        if self.position != position:
-            self.position = position
-            self.frustum_updated = True
+        self.position = position
+        self.dy = 0.0
+        # Let collision settle the exact standing height.
+        self._settle_player()
+        self.frustum_updated = True
 
     def update(self, dt):
         """This method is scheduled to be called repeatedly by the pyglet clock."""
@@ -440,18 +524,51 @@ class GameScene(Scene):
         if not self.initialized:
             self.set_exclusive_mouse(True)
 
+            save = self.scene_manager.save
+            save_meta = None
             has_save = False
-            if self.scene_manager.save.has_save_game():
-                # Returns False if unable to load the save
-                has_save = self.scene_manager.save.load_world(self.model)
+            if save.has_save_game():
+                # load_world() now materializes every saved sector into the
+                # model before anything else runs, so saved blocks can never
+                # be dropped because a chunk is "not ready". It returns the
+                # save metadata (seed, player position) or None on failure.
+                save_meta = save.load_world(self.model)
+                has_save = save_meta is not None
 
-            if not has_save:
-                generator = WorldGenerator()
-                generator.y = self.position[1]
-                generator.hills_enabled = HILLS_ON
-                self.model.generator = generator
+            # The generator is always created: streaming, collision's
+            # enclosure bounds and (for new worlds) terrain all depend on it.
+            seed = save_meta.get('seed') if save_meta else None
+            if seed is None:
+                # Test/automation hook: a fixed seed makes scripted probes
+                # deterministic. Normal players never set this variable.
+                env_seed = os.environ.get('TERRACRAFT_QA_SEED')
+                if env_seed:
+                    try:
+                        seed = int(env_seed)
+                    except ValueError:
+                        seed = None
+            generator = WorldGenerator(seed=seed)
+            generator.y = self.position[1]
+            generator.hills_enabled = HILLS_ON
+            self.model.generator = generator
+
+            if has_save:
+                # Restore the saved player location and guarantee solid ground
+                # (and headroom) before the first physics tick, so the player
+                # can never fall through a not-yet-generated floor.
+                saved_player = save_meta.get('player')
+                if saved_player:
+                    self.position = (float(saved_player[0]),
+                                     float(saved_player[1]),
+                                     float(saved_player[2]))
+                self.place_player_safely(self.position)
+            else:
                 self.init_player_on_summit()
 
+            # Force the first update to recompute the shown-sector window from
+            # the (possibly restored) position.
+            self.sector = None
+            self.frustum_updated = True
             self.initialized = True
 
         self.model.process_queue()
@@ -566,33 +683,38 @@ class GameScene(Scene):
         return tuple(p)
 
     def update_shown_sectors(self, position, rotation):
-        """Update shown sectors according to the actual frustum.
+        """Update the shown-sector window so display/hiding always follows
+        the player's position.
 
-        A sector is a contiguous x, y sub-region of world. Sectors are
-        used to speed up world rendering.
+        A sector is an 8^3 block region. The window is a horizontal diamond
+        whose radius matches the fog distance and a small vertical radius
+        covering the terrain band. Candidates are sorted by Manhattan
+        distance so the closest sectors are requested/built first.
         """
         sector = sectorize(position)
         if self.sector == sector:
-            # The following computation is based on the actual sector
-            # So if there is no changes on the sector, it have to display
-            # The exact same thing
+            # The window is keyed by the player's sector; while the player
+            # stays inside the same sector the exact same set stays shown.
             return
 
-        sectors_to_show = []
-        pad = int(FOG_END) // SECTOR_SIZE
-        for dx in range(-pad, pad + 1):
-            for dy in range(-pad, pad + 1):
-                for dz in range(-pad, pad + 1):
-                    # Manathan distance
-                    dist = abs(dx) + abs(dy) + abs(dz)
-                    if dist > pad + pad // 2:
-                        # Skip sectors outside of the sphere of radius pad+1
-                        continue
-                    x, y, z = sector
-                    sectors_to_show.append((dist, x + dx, y + dy, z + dz))
+        pad_xz = SECTOR_RADIUS_XZ
+        if pad_xz is None:
+            pad_xz = int(FOG_END) // SECTOR_SIZE
+        pad_y = SECTOR_RADIUS_Y
 
-        # Sort by distance to the player in order to
-        # displayed closest sectors first
+        sectors_to_show = []
+        x0, y0, z0 = sector
+        for dx in range(-pad_xz, pad_xz + 1):
+            for dz in range(-pad_xz, pad_xz + 1):
+                # Horizontal diamond aligned with the fog radius.
+                if abs(dx) + abs(dz) > pad_xz:
+                    continue
+                for dy in range(-pad_y, pad_y + 1):
+                    dist = abs(dx) + abs(dy) + abs(dz)
+                    sectors_to_show.append((dist, x0 + dx, y0 + dy, z0 + dz))
+
+        # Sort by distance to the player so closest sectors are displayed
+        # and requested first.
         sectors_to_show = sorted(sectors_to_show)
         sectors_to_show = [s[1:] for s in sectors_to_show]
         self.model.show_only_sectors(sectors_to_show)
@@ -674,7 +796,11 @@ class GameScene(Scene):
         elif symbol == key.F3:
             self.toggleLabel = not self.toggleLabel
         elif symbol == key.F5:
-            self.scene_manager.save.save_world(self.model)
+            self.scene_manager.save.save_world(
+                self.model,
+                player_position=self.position,
+                seed=getattr(self.model.generator, 'seed', None),
+            )
         elif symbol == key.F12:
             pyglet.image.get_buffer_manager().get_color_buffer().save('screenshot.png')
         elif symbol in self.num_keys:
@@ -776,6 +902,8 @@ class GameScene(Scene):
             "FPS = [%02d]" % int(self._fps),
             "COORDS = [%.2f, %.2f, %.2f]" % (x, y, z),
             "SECTORS = %d [+%d]" % (len(self.model.sectors), len(self.model.requested)),
+            "VISIBLE = %d (%d drawn)" % (
+                len(self.model.shown_sectors), len(self.model._shown)),
             "BLOCKS = %d" % self.model.count_blocks(),
         ]
         self.info_label.text = ' : '.join(elements)

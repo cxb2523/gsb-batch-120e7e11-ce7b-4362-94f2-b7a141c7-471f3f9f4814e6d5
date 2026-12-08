@@ -1,0 +1,110 @@
+{
+  "round": 10,
+  "block_total": 35972,
+  "visible_sectors": 565,
+  "drawn_sectors": 209,
+  "loaded_sectors": 753,
+  "requested": 0,
+  "queue_len": 0,
+  "pending_edits": 0,
+  "build_error": null,
+  "queue_errors": [],
+  "position": [
+    4.0,
+    6.75,
+    4.0
+  ],
+  "checks": [
+    {
+      "id": "A1-window-follows",
+      "ok": true,
+      "detail": "far sector (1, 1, 0) shown=True loaded=True"
+    },
+    {
+      "id": "A1-boundary-dig-rebuild",
+      "ok": true,
+      "detail": "sector (1, 0, 0) mesh=True build_error=None"
+    },
+    {
+      "id": "A1-neighbors-present",
+      "ok": true,
+      "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+    },
+    {
+      "id": "round-restore",
+      "ok": true,
+      "detail": "restored sand at (8, 5, 4)"
+    }
+  ],
+  "detail": {
+    "cruise_y": 12.0,
+    "route_top_y": 6,
+    "frames_out": 34,
+    "pos_far": [
+      15.333,
+      12.0,
+      4.0
+    ],
+    "drained_far": true,
+    "far_sector": [
+      1,
+      1,
+      0
+    ],
+    "dig_target": [
+      [
+        8,
+        5,
+        4
+      ],
+      "sand",
+      [
+        1,
+        0,
+        0
+      ]
+    ],
+    "boundary_neighbor_sectors": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        0
+      ]
+    ],
+    "frames_back": 34,
+    "pos_back": [
+      4.0,
+      12.0,
+      4.0
+    ],
+    "drained_home": true,
+    "pos_end": [
+      4.0,
+      6.75,
+      4.0
+    ]
+  },
+  "memory": {
+    "peak_rss_kb": 269952,
+    "end_rss_kb": 268668
+  },
+  "process_peak_rss_kb": 280332,
+  "boot": {
+    "round": 10,
+    "boot_blocks": 35972,
+    "boot_visible": 565,
+    "boot_position": [
+      4.0,
+      6.75,
+      4.0
+    ],
+    "save_existed_at_boot": true
+  },
+  "saved_block_count": 35972,
+  "ok": true
+}

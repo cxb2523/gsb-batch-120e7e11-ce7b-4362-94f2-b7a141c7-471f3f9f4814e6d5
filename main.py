@@ -59,24 +59,52 @@ def main():
     pyglet.resource.reindex()
 
     # Create the main game Window, and set its icon.
-    config = pyglet.gl.Config(
-        alpha_size=ALPHA_SIZE,
-        double_buffer=DOUBLE_BUFFER,
-        depth_size=24,
-        major_version=2,
-        minor_version=1,
-    )
-    try:
-        window = pyglet.window.Window(
-            width=WIDTH,
-            height=HEIGHT,
-            caption=TITLE,
-            resizable=RESIZABLE,
-            fullscreen=FULLSCREEN,
-            vsync=VSYNC,
-            config=config,
-        )
-    except pyglet.window.NoSuchConfigException:
+    # The game's shaders use #version 330, so prefer a 3.3 context; fall
+    # back to the legacy 2.1 request and finally to pyglet's default config
+    # (which itself picks a capable context on every supported platform).
+    window = None
+    config_candidates = [
+        pyglet.gl.Config(
+            alpha_size=ALPHA_SIZE,
+            double_buffer=DOUBLE_BUFFER,
+            depth_size=24,
+            major_version=3,
+            minor_version=3,
+        ),
+        pyglet.gl.Config(
+            alpha_size=ALPHA_SIZE,
+            double_buffer=DOUBLE_BUFFER,
+            depth_size=24,
+            major_version=2,
+            minor_version=1,
+        ),
+        None,
+    ]
+    for config in config_candidates:
+        try:
+            if config is None:
+                window = pyglet.window.Window(
+                    width=WIDTH,
+                    height=HEIGHT,
+                    caption=TITLE,
+                    resizable=RESIZABLE,
+                    fullscreen=FULLSCREEN,
+                    vsync=VSYNC,
+                )
+            else:
+                window = pyglet.window.Window(
+                    width=WIDTH,
+                    height=HEIGHT,
+                    caption=TITLE,
+                    resizable=RESIZABLE,
+                    fullscreen=FULLSCREEN,
+                    vsync=VSYNC,
+                    config=config,
+                )
+            break
+        except pyglet.window.NoSuchConfigException:
+            continue
+    if window is None:  # pragma: no cover - last resort
         window = pyglet.window.Window(
             width=WIDTH,
             height=HEIGHT,

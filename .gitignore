@@ -94,6 +94,12 @@ ENV/
 # Rope project settings
 .ropeproject
 
+# TerraCraft QA probe runtime state (save homes / local venvs / pip cache)
+/qa/.probe-home/
+/qa/.parent-home/
+/qa/.venv/
+/pip/
+
 # mkdocs documentation
 /site
 

@@ -1,0 +1,135 @@
+{
+  "mode": "parent",
+  "seed": 20261209,
+  "rounds": 10,
+  "table": [
+    {
+      "round": 1,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 245404,
+      "process_peak_rss_kb": 255812,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 2,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 246804,
+      "process_peak_rss_kb": 259048,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 3,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 268860,
+      "process_peak_rss_kb": 281116,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 4,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 268640,
+      "process_peak_rss_kb": 280216,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 5,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 258772,
+      "process_peak_rss_kb": 258780,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 6,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 247224,
+      "process_peak_rss_kb": 258888,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 7,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 246220,
+      "process_peak_rss_kb": 257880,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 8,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 246792,
+      "process_peak_rss_kb": 258452,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 9,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 258328,
+      "process_peak_rss_kb": 258336,
+      "saved_block_count": 35972,
+      "ok": true
+    },
+    {
+      "round": 10,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "peak_rss_kb": 269952,
+      "process_peak_rss_kb": 280332,
+      "saved_block_count": 35972,
+      "ok": true
+    }
+  ],
+  "gates": [
+    {
+      "id": "worker-all-ok",
+      "ok": true,
+      "detail": "every worker scenario self-check passed"
+    },
+    {
+      "id": "A5-block-count-stable",
+      "ok": true,
+      "detail": "distinct block totals: [35972]"
+    },
+    {
+      "id": "A5-visible-count-stable",
+      "ok": true,
+      "detail": "distinct visible counts: [565]"
+    },
+    {
+      "id": "A3-child-peak-growth<=30pct",
+      "ok": true,
+      "detail": "sampled peaks KB=[245404, 246804, 268860, 268640, 258772, 247224, 246220, 246792, 258328, 269952] ratio=1.100"
+    },
+    {
+      "id": "A3-process-peak-growth<=30pct",
+      "ok": true,
+      "detail": "lifetime peaks KB=[255812, 259048, 281116, 280216, 258780, 258888, 257880, 258452, 258336, 280332] ratio=1.099"
+    }
+  ],
+  "verdict": "PASS"
+}

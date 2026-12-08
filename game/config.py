@@ -67,6 +67,15 @@ FOG_END = 60.0
 # Size of sectors used to ease block loading.
 SECTOR_SIZE = 8
 
+# Horizontal streaming radius in sectors (the default is derived from the
+# fog distance so streamed terrain roughly matches the visible horizon).
+SECTOR_RADIUS_XZ = None  # None -> int(FOG_END) // SECTOR_SIZE
+
+# Vertical streaming radius in sectors. The world's terrain/trees/clouds
+# occupy a thin vertical band; capping the Y radius keeps the background
+# generator from flooding the single worker with hundreds of empty sectors.
+SECTOR_RADIUS_Y = 2
+
 # Speed
 WALKING_SPEED = 3
 RUNNING_SPEED = 6

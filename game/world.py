@@ -235,13 +235,119 @@ class Model(object):
         # List of sectors requested but not yet received
         self.requested = set({})
 
+        # Edits (add/remove) targeting sectors that have not been registered
+        # yet. They are replayed as soon as the sector arrives, so boundary
+        # edits are never lost and never crash the game.
+        self.pending = {}
+
         # Simple function queue implementation. The queue is populated with
-        # _show_block() and _hide_block() calls
+        # register/update calls consumed on the main thread.
         self.queue = deque()
 
+        # Set when the model is discarded (e.g. a save reload inside one
+        # process); stale generator callbacks then become no-ops.
+        self.closed = False
+
+        # Last exception raised while rebuilding a sector mesh (diagnostics).
+        self.last_build_error = None
+
+        # Exceptions caught while draining queued operations (diagnostics).
+        self.queue_errors = []
+
     def count_blocks(self):
-        """Return the number of blocks in this model"""
+        """Return the number of blocks in this model (loaded sectors only)."""
         return sum([len(s.blocks) for s in self.sectors.values()])
+
+    def visible_sector_count(self):
+        """Number of sectors currently in the player's show window."""
+        return len(self.shown_sectors)
+
+    def drawn_sector_count(self):
+        """Number of sectors with a live GPU vertex list."""
+        return len(self._shown)
+
+    def snapshot_blocks(self):
+        """Return a complete ``{position: Block}`` snapshot including edits
+        that are still waiting for their sector to stream in.
+
+        Pending removals delete positions; pending adds override generated
+        content. This is what must be persisted so a save always matches the
+        world the player sees.
+        """
+        world = {}
+        for sector in self.sectors.values():
+            world.update(sector.blocks)
+        for sector_pos, ops in self.pending.items():
+            for op in ops:
+                if op[0] == 'add':
+                    _, position, block = op
+                    world[position] = block
+                else:
+                    _, position = op
+                    world.pop(position, None)
+        return world
+
+    def flush_pending(self):
+        """Force every pending edit's sector to exist and replay the edits.
+
+        Called before saving so no edit can live only in the pending map.
+        Returns the number of pending operations replayed.
+        """
+        replayed = 0
+        for sector_pos in list(self.pending.keys()):
+            sector = self.sectors.get(sector_pos)
+            if sector is None and self.generator is not None:
+                sector = self.generator.generate(sector_pos)
+                self.register_sector(sector)
+            if sector is None:
+                continue
+            ops = self.pending.pop(sector_pos)
+            for op in ops:
+                if op[0] == 'add':
+                    _, position, block = op
+                    sector.add_block(position, block)
+                else:
+                    _, position = op
+                    if position in sector.blocks:
+                        sector.remove_block(position)
+                replayed += 1
+            self._enqueue(self.update_batch_sector, sector)
+        return replayed
+
+    def load_saved_world(self, blocks):
+        """Materialize a saved ``{position: Block}`` mapping into sectors.
+
+        Unlike :meth:`add_block`, this never drops blocks whose sector does
+        not exist yet: sectors are created on demand and every saved block is
+        inserted before the first frame.
+        """
+        by_sector = {}
+        for position, block in blocks.items():
+            by_sector.setdefault(sectorize(position), []).append((position, block))
+
+        for sector_pos, entries in by_sector.items():
+            sector = Sector(sector_pos)
+            for position, block in entries:
+                sector.add_block(position, block)
+            # Import directly: the saved sector is authoritative and must not
+            # trigger duplicate generation or assert on an existing key.
+            self.requested.discard(sector_pos)
+            self.sectors[sector_pos] = sector
+        return len(blocks)
+
+    def close(self):
+        """Release all GPU display resources owned by this model."""
+        self.closed = True
+        self.queue.clear()
+        for vertex_list in list(self._shown.values()):
+            try:
+                vertex_list.delete()
+            except Exception:
+                pass
+        self._shown.clear()
+        self.pending.clear()
+        self.shown_sectors.clear()
+        self.requested.clear()
 
     @property
     def generator(self):
@@ -253,16 +359,31 @@ class Model(object):
         generator.set_callback(self.on_sector_received)
         self._generator = generator
 
+    def request_sector(self, sector_pos):
+        """Submit a sector for background generation exactly once.
+
+        Returns True if a request was actually submitted. This is the single
+        dedup choke point for all streaming requests so the same sector can
+        never be generated twice or registered twice.
+        """
+        if self.closed or self.generator is None:
+            return False
+        if sector_pos in self.sectors or sector_pos in self.requested:
+            return False
+        self.requested.add(sector_pos)
+        self.generator.request_sector(sector_pos)
+        return True
+
     def on_sector_received(self, chunk):
         """Called when a part of the world is returned.
 
-        This is not executed by the main thread. So the result have to be passed
-        to the main thread.
+        This is executed by the generator's worker thread, so the result is
+        handed to the main thread through the queue. The queue append is
+        thread-safe (deque).
         """
+        if self.closed:
+            return
         self._enqueue(self.register_sector, chunk)
-        # This sleep looks to be needed to reduce the load of the main thread.
-        # Maybe it also release the GIL and reduce the coupling with the main thread.
-        time.sleep(0.01)
 
     def hit_test(self, position, vector, max_distance=NODE_SELECTOR):
         """ Line of sight search from current position. If a block is
@@ -330,9 +451,12 @@ class Model(object):
         sector_pos = sectorize(position)
         sector = self.sectors.get(sector_pos, None)
         if sector is None:
-            # Sector not yet loaded
-            # It would be better to create it
-            # and then to merge it when the sector is loaded
+            # Sector not loaded yet. Defer the edit and replay it when the
+            # sector registers; the operation is safe and never lost.
+            self.pending.setdefault(sector_pos, []).append(('add', position, block))
+            # Make sure the sector is actually streaming if it is in view.
+            if sector_pos in self.shown_sectors:
+                self.request_sector(sector_pos)
             return
 
         if position in sector.blocks:
@@ -354,29 +478,41 @@ class Model(object):
         sector_pos = sectorize(position)
         sector = self.sectors.get(sector_pos)
         if sector is None:
-            # Nothing to do
+            # The target sector is not ready yet: record the removal so it is
+            # applied on registration instead of silently succeeding.
+            self.pending.setdefault(sector_pos, []).append(('remove', position, None))
+            if sector_pos in self.shown_sectors:
+                self.request_sector(sector_pos)
             return
 
         if position not in sector.blocks:
-            # Nothing to do
+            # Nothing to do (also covers repeated/duplicate digs).
             return
-
 
         discarded = sector.remove_block(position)
 
-        # Removing a block can make a neighbor section visible
-        if discarded:
-            x, y, z = sector.position
-            for dx, dy, dz in discarded:
-                neighbor_pos = x + dx, y + dy, z + dz
-                if neighbor_pos in self.sectors:
-                    continue
-                if neighbor_pos in self.requested:
-                    continue
-                if neighbor_pos not in self.shown_sectors:
-                    continue
-                neighbor = self.generator.generate(neighbor_pos)
-                self.register_sector(neighbor)
+        # Removing a block on a sector border can invalidate a previously
+        # full face: make sure every adjacent sector the window cares about
+        # is streaming. The same check also covers ordinary border blocks
+        # whose face-full cache was never populated.
+        x, y, z = sector.position
+        neighbor_sector_positions = set()
+        for face in discarded:
+            neighbor_sector_positions.add((x + face[0], y + face[1], z + face[2]))
+        # The six block-neighbours of the removed position may live in
+        # adjacent sectors even when no full-face cache entry existed.
+        for neighbor_pos, _face in iter_neighbors(position):
+            nsp = sectorize(neighbor_pos)
+            if nsp != sector.position:
+                neighbor_sector_positions.add(nsp)
+
+        for neighbor_pos in neighbor_sector_positions:
+            if neighbor_pos in self.sectors or neighbor_pos in self.requested:
+                continue
+            # Only auto-stream neighbours that belong to the active window;
+            # the normal register cascade covers the rest as the window moves.
+            if neighbor_pos in self.shown_sectors:
+                self.request_sector(neighbor_pos)
 
         self._enqueue(self.update_batch_sector, sector)
 
@@ -392,101 +528,154 @@ class Model(object):
         return sector.blocks.get(position, None)
 
     def update_batch_sector(self, sector):
-        visible = sector.position in self.shown_sectors
+        """Rebuild the GPU vertex list for one sector.
 
-        # Clean up previous description
-        block = self._shown.pop(sector.position, None)
-        if block:
-            block.delete()
-
-        if visible and sector.visible:
-            vertex_data = []
-            tex_coords = []
-
-            # Merge all the blocks together
-            for position in sector.visible:
-                x, y, z = position
-                # cube_vertices returns 6 faces * 4 vertices (quads).
-                quad_verts = cube_vertices(x, y, z, 0.5)
-                quad_tex = sector.get_block(position).tex_coords
-                # Convert quads to triangles for pyglet 2 / modern GL.
-                for face in range(6):
-                    vbase = face * 12
-                    tbase = face * 8
-                    idx = (0, 1, 2, 0, 2, 3)
-                    for i in idx:
-                        vi = vbase + i * 3
-                        ti = tbase + i * 2
-                        vertex_data.extend(quad_verts[vi:vi + 3])
-                        tex_coords.extend(quad_tex[ti:ti + 2])
-
-            program = get_default_shader()
-            count = len(vertex_data) // 3
-            vertex_list = program.vertex_list(
-                count,
-                gl.GL_TRIANGLES,
-                batch=self.batch,
-                group=self.group,
-                position=('f/static', vertex_data),
-                tex_coords=('f/static', tex_coords),
-            )
-            self._shown[sector.position] = vertex_list
-
-    def register_sector(self, sector):
-        """Add a new sector to this world definition.
+        The previous vertex list (if any) is always deleted first, so hiding
+        or rebuilding a sector releases its allocated vertex range instead
+        of accumulating display resources.
         """
-        # Assert if the sector is already there.
-        # It also could be skipped, or merged together.
-        assert sector.position not in self.sectors
-        self.requested.discard(sector.position)
-        self.sectors[sector.position] = sector
-        if sector.position not in self.shown_sectors:
+        try:
+            visible = sector.position in self.shown_sectors
+
+            # Clean up previous display resource for this sector.
+            old = self._shown.pop(sector.position, None)
+            if old is not None:
+                old.delete()
+
+            if visible and sector.visible:
+                vertex_data = []
+                tex_coords = []
+
+                # Merge all the visible blocks of the sector into one mesh.
+                for position in sector.visible:
+                    x, y, z = position
+                    # cube_vertices returns 6 faces * 4 vertices (quads).
+                    quad_verts = cube_vertices(x, y, z, 0.5)
+                    quad_tex = sector.get_block(position).tex_coords
+                    # Convert quads to triangles for pyglet 2 / modern GL.
+                    for face in range(6):
+                        vbase = face * 12
+                        tbase = face * 8
+                        idx = (0, 1, 2, 0, 2, 3)
+                        for i in idx:
+                            vi = vbase + i * 3
+                            ti = tbase + i * 2
+                            vertex_data.extend(quad_verts[vi:vi + 3])
+                            # The shared default shader declares vec3
+                            # tex_coords; the atlas only needs u,v, so pad
+                            # with 0 to keep attribute sizes consistent.
+                            tex_coords.extend((
+                                quad_tex[ti], quad_tex[ti + 1], 0.0))
+
+                program = get_default_shader()
+                count = len(vertex_data) // 3
+                vertex_list = program.vertex_list(
+                    count,
+                    gl.GL_TRIANGLES,
+                    batch=self.batch,
+                    group=self.group,
+                    position=('f/static', vertex_data),
+                    tex_coords=('f/static', tex_coords),
+                )
+                self._shown[sector.position] = vertex_list
+            self.last_build_error = None
+        except Exception as exc:  # noqa: BLE001 - one bad sector must not kill the loop
+            self.last_build_error = exc
+            # Keep the model usable; report on stderr for terminal probes.
+            import traceback
+            print('update_batch_sector failed for %s: %r'
+                  % (sector.position, exc), flush=True)
+            traceback.print_exc()
+
+    def _replay_pending(self, sector):
+        """Apply edits that arrived before this sector was registered."""
+        ops = self.pending.pop(sector.position, None)
+        if not ops:
             return
+        for op in ops:
+            if op[0] == 'add':
+                _, position, block = op
+                sector.add_block(position, block)
+            else:
+                _, position, _block = op
+                if position in sector.blocks:
+                    sector.remove_block(position)
 
-        # Update the displayed blocks
-        self._enqueue(self.update_batch_sector, sector)
-
-        # Is sector around have to be loaded too?
+    def _request_neighbors(self, sector):
+        """Stream the six face-neighbours that belong to the show window."""
         x, y, z = sector.position
         for face in FACES:
-            # The sector have to be accessible
+            # A fully filled face means the neighbour is hidden behind solid
+            # blocks and does not need to be streamed for rendering.
             if sector.is_face_full(face):
                 continue
-            pos = x + face[0], y + face[1], z + face[2]
-            # Must not be already loaded
-            if pos in self.sectors:
-                continue
-            # Must be shown actually
+            pos = (x + face[0], y + face[1], z + face[2])
+            # Must be part of the active window.
             if pos not in self.shown_sectors:
                 continue
-            # Must not be already requested
-            if pos in self.requested:
-                continue
-            # Then request the sector
-            if self.generator is not None:
-                self.requested.add(pos)
-                self.generator.request_sector(pos)
+            self.request_sector(pos)
+
+    def register_sector(self, sector):
+        """Add a newly generated sector to the world definition.
+
+        Registration is idempotent: a sector can be delivered by the
+        background callback and also produced synchronously during spawn or
+        boundary digging. Duplicate delivery merges nothing destructive and
+        never raises, so the same position has exactly one Sector and at
+        most one display resource.
+        """
+        pos = sector.position
+        existing = self.sectors.get(pos)
+        if existing is not None:
+            self.requested.discard(pos)
+            # Merge any blocks the duplicate result carries that the kept
+            # sector is missing (normally the generation is deterministic
+            # and the sets are identical).
+            for block_position, block in sector.blocks.items():
+                if block_position not in existing.blocks:
+                    existing.add_block(block_position, block)
+            self._replay_pending(existing)
+            if pos in self.shown_sectors:
+                self._enqueue(self.update_batch_sector, existing)
+            return existing
+
+        self.requested.discard(pos)
+        self.sectors[pos] = sector
+        self._replay_pending(sector)
+
+        if pos in self.shown_sectors:
+            # Update the displayed blocks.
+            self._enqueue(self.update_batch_sector, sector)
+
+        # Ask for the neighbouring sectors that are inside the show window.
+        self._request_neighbors(sector)
+        return sector
 
     def show_sector(self, sector_pos):
         """ Ensure all blocks in the given sector that should be shown are
         drawn to the canvas.
+
+        The position is always recorded as part of the active window; the
+        sector content is either rebuilt now (if loaded) or requested from
+        the background generator exactly once.
         """
         self.shown_sectors.add(sector_pos)
         sector = self.sectors.get(sector_pos, None)
-        if sector is None:
-            if sector_pos in self.requested:
-                # Already requested
-                return
-            # If sectors around not yet loaded
-            if not self.is_sector_visible(sector_pos):
-                return
-            if self.generator is not None:
-                # This sector is about to be loaded
-                self.requested.add(sector_pos)
-                self.generator.request_sector(sector_pos)
-                return
+        if sector is not None:
+            self._enqueue(self.update_batch_sector, sector)
+            return
 
-        self._enqueue(self.update_batch_sector, sector)
+        if sector_pos in self.requested:
+            # Already streaming; its callback will register and build it.
+            return
+
+        # Request immediately when a loaded neighbour already exposes a
+        # face toward this sector; the registration cascade covers the
+        # remaining window sectors as neighbouring chunks arrive.
+        if not self.is_sector_visible(sector_pos):
+            return
+
+        self.request_sector(sector_pos)
 
     def is_sector_visible(self, sector_pos):
         """Check if a sector is visible.
@@ -537,9 +726,18 @@ class Model(object):
     def _dequeue(self):
         """ Pop the top function from the internal queue and call it.
 
+        A failure in one queued sector operation is recorded and logged but
+        does not abort the rest of the queue or the game update loop: a
+        single bad chunk must never crash the process.
         """
         func, args = self.queue.popleft()
-        func(*args)
+        try:
+            func(*args)
+        except Exception as exc:  # noqa: BLE001
+            self.queue_errors.append(repr(exc))
+            print('queued world operation %s failed: %r' % (func, exc), flush=True)
+            import traceback
+            traceback.print_exc()
 
     def process_queue(self):
         """ Process the entire queue while taking periodic breaks. This allows

@@ -1,15 +1,14 @@
-#!/bin/python3
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
 
 """
  ________                                        ______                       ______     __
-|        \                                      /      \                     /      \   |  \ 
+|        \                                      /      \                     /      \   |  \
  \$$$$$$$$______    ______    ______   ______  |  $$$$$$\  ______   ______  |  $$$$$$\ _| $$_
-   | $$  /      \  /      \  /      \ |      \ | $$   \$$ /      \ |      \ | $$_  \$$|   $$ \ 
+   | $$  /      \  /      \  /      \ |      \ | $$   \$$ /      \ |      \ | $$_  \$$|   $$ \
    | $$ |  $$$$$$\|  $$$$$$\|  $$$$$$\ \$$$$$$\| $$      |  $$$$$$\ \$$$$$$\| $$ \     \$$$$$$
-   | $$ | $$    $$| $$   \$$| $$   \$$/      $$| $$   __ | $$   \$$/      $$| $$$$      | $$ __
-   | $$ | $$$$$$$$| $$      | $$     |  $$$$$$$| $$__/  \| $$     |  $$$$$$$| $$        | $$|  \ 
-   | $$  \$$     \| $$      | $$      \$$    $$ \$$    $$| $$      \$$    $$| $$         \$$  $$
-    \$$   \$$$$$$$ \$$       \$$       \$$$$$$$  \$$$$$$  \$$       \$$$$$$$ \$$          \$$$$
+   | $$ | $$    $$| $$   \$$| $$   \$$/      $$| $$__  /| $$     \| $$     \| $$  \$$  $$
+    \$$   \$$$$$$$ \$$       \$$       \$$$$$$$  \$$$$$$  \$$       \$$$$$$$  \$$       \$$$$$$
 
 
 Copyright (C) 2013 Michael Fogleman
@@ -31,25 +30,29 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 """
 
-import pyglet
-import pickle
-import json
 import os
-
+import pickle
+import tempfile
 from time import gmtime, strftime
+
+import pyglet
+
+
+SAVE_FORMAT_VERSION = 2
+SAVE_MAGIC = '__terracraft_save__'
 
 
 class SaveManager(object):
+    """SaveManager handles saving/loading of worlds and options.
+
+    An internal dictionary (self._data) holds persistent data
+    such as options, inventory, etc. To make accessing this easier,
+    the "magic methods" `__getitem__` and `__setitem__` are used to
+    add dictionary-like behavior to `SaveManager`.
+    """
+
     def __init__(self):
-        """SaveManager handles saving/loading of worlds and options.
-
-        An internal dictionary (self._data) holds persistent data
-        such as options, inventory, etc. To make accessing this easier,
-        the "magic methods" `__getitem__` and `__setitem__` are used to
-        add dictionary-like behavior to `SaveManager`.
-        """
-
-        # Get the appropriate OS specific save path:
+        """Get the appropriate OS specific save path."""
         self.save_path = pyglet.resource.get_settings_path('TerraCraft')
         self.save_file = 'saveworld{}.dat'
         self.config_file = 'config.json'
@@ -59,38 +62,77 @@ class SaveManager(object):
                       'options': {},
                       'inventory': {}}
 
+        # Metadata of the most recently loaded save (seed, player position).
+        self.last_loaded_meta = None
+
     @staticmethod
     def timestamp_print(txt):
-        print((strftime("%d-%m-%Y %H:%M:%S | ", gmtime()) + str(txt)))
+        print((strftime("%d-%m-%Y %H:%M:%S | ", gmtime()) + str(txt)),
+              flush=True)
+
+    def save_file_path(self):
+        """Absolute path of the save file for the current slot."""
+        save_file = self.save_file.format(self.save_slot)
+        return os.path.join(self.save_path, save_file)
 
     def has_save_game(self):
         """Returns True if the save path and file exist."""
-        save_file = self.save_file.format(self.save_slot)
-        return os.path.exists(os.path.join(self.save_path, save_file))
+        return os.path.exists(self.save_file_path())
 
     def load_world(self, model):
-        save_file = self.save_file.format(self.save_slot)
-        save_file_path = os.path.join(self.save_path, save_file)
+        """Load the current slot save into `model`.
+
+        Returns the save metadata dict on success (always truthy), or None if
+        the save is missing/corrupt. Every saved block is materialized into
+        sectors before returning, so loading can never lose blocks because a
+        chunk was not ready.
+        """
+        save_file_path = self.save_file_path()
         self.timestamp_print('start loading...')
 
         try:
             with open(save_file_path, 'rb') as file:
-                loaded_world = pickle.load(file)
+                loaded = pickle.load(file)
 
-            for position, block in loaded_world.items():
-                model.add_block(position, block, immediate=False)
+            if isinstance(loaded, dict) and loaded.get(SAVE_MAGIC) == SAVE_FORMAT_VERSION:
+                blocks = loaded.get('blocks', {})
+                meta = {
+                    'version': SAVE_FORMAT_VERSION,
+                    'seed': loaded.get('seed'),
+                    'player': loaded.get('player'),
+                }
+            else:
+                # Legacy format: a bare {position: Block} mapping.
+                blocks = loaded
+                meta = {'version': 1, 'seed': None, 'player': None}
 
+            count = model.load_saved_world(blocks)
+
+            # Build the display meshes for the restored sectors immediately;
+            # the GL context exists by the time the GameScene updates.
             model.process_entire_queue()
-            self.timestamp_print('Loading completed.')
-            return True
-        except Exception:
-            # If loading fails for ANY reason, return False.
-            self.timestamp_print('Loading failed! Generating a new map.')
-            return False
 
-    def save_world(self, model):
-        save_file = self.save_file.format(self.save_slot)
-        save_file_path = os.path.join(self.save_path, save_file)
+            self.last_loaded_meta = meta
+            self.timestamp_print(
+                'Loading completed: %d blocks, seed=%r, player=%r.'
+                % (count, meta['seed'], meta['player']))
+            return meta
+        except Exception:
+            # If loading fails for ANY reason, report failure so the caller
+            # generates a fresh map instead of running on a half-loaded world.
+            self.timestamp_print('Loading failed! Generating a new map.')
+            import traceback
+            traceback.print_exc()
+            return None
+
+    def save_world(self, model, player_position=None, seed=None):
+        """Persist the whole world for the current slot.
+
+        The file is written atomically (temp file + os.replace) so an
+        interrupted save can never leave a half-written save behind. All
+        loaded sector blocks and any pending edits are included.
+        """
+        save_file_path = self.save_file_path()
         self.timestamp_print('start saving...')
 
         # If the save directory doesn't exist, create it.
@@ -98,15 +140,39 @@ class SaveManager(object):
             self.timestamp_print('creating directory: {}'.format(self.save_path))
             os.makedirs(self.save_path, exist_ok=True)
 
-        world = {}
-        for sector in model.sectors.values():
-            world.update(sector.blocks)
+        # Make sure edits waiting for a streaming sector are merged in.
+        model.flush_pending()
+        world = model.snapshot_blocks()
 
-        # Efficiently save the world to a binary file.
-        with open(save_file_path, 'wb') as file:
-            pickle.dump(world, file)
+        payload = {
+            SAVE_MAGIC: SAVE_FORMAT_VERSION,
+            'version': SAVE_FORMAT_VERSION,
+            'seed': seed,
+            'player': tuple(player_position) if player_position is not None else None,
+            'blocks': world,
+        }
 
-        self.timestamp_print('saving completed')
+        # Atomic write: dump to a temp file in the same directory, then
+        # replace the real save in one operation.
+        directory = os.path.dirname(save_file_path)
+        fd, tmp_path = tempfile.mkstemp(
+            prefix='.saveworld-', suffix='.tmp', dir=directory)
+        try:
+            with os.fdopen(fd, 'wb') as file:
+                pickle.dump(payload, file, protocol=pickle.HIGHEST_PROTOCOL)
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(tmp_path, save_file_path)
+        except Exception:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+            raise
+
+        self.timestamp_print('saving completed: %d blocks -> %s'
+                             % (len(world), save_file_path))
+        return save_file_path
 
     def __getitem__(self, item):
         return self._data.get(item)

@@ -1,0 +1,1162 @@
+{
+  "mode": "all",
+  "seed": 20261209,
+  "rounds": 10,
+  "rows": [
+    {
+      "round": 1,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ],
+        "screenshot": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\results\\shot-round01.png"
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 416456,
+        "end_rss_kb": 379296
+      }
+    },
+    {
+      "round": 2,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ]
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 395000,
+        "end_rss_kb": 384660
+      }
+    },
+    {
+      "round": 3,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ]
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 395132,
+        "end_rss_kb": 384928
+      }
+    },
+    {
+      "round": 4,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ]
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 395344,
+        "end_rss_kb": 385268
+      }
+    },
+    {
+      "round": 5,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ]
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 395232,
+        "end_rss_kb": 386900
+      }
+    },
+    {
+      "round": 6,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ]
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 395324,
+        "end_rss_kb": 387188
+      }
+    },
+    {
+      "round": 7,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ]
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 395076,
+        "end_rss_kb": 386760
+      }
+    },
+    {
+      "round": 8,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ]
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 395060,
+        "end_rss_kb": 389072
+      }
+    },
+    {
+      "round": 9,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ]
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 395372,
+        "end_rss_kb": 389212
+      }
+    },
+    {
+      "round": 10,
+      "block_total": 35972,
+      "visible_sectors": 565,
+      "drawn_sectors": 209,
+      "loaded_sectors": 753,
+      "requested": 0,
+      "queue_len": 0,
+      "pending_edits": 0,
+      "build_error": null,
+      "queue_errors": [],
+      "position": [
+        4.0,
+        6.75,
+        4.0
+      ],
+      "checks": [
+        {
+          "id": "A1-window-follows",
+          "ok": true,
+          "detail": "far sector (1, 1, 0) shown=True loaded=True"
+        },
+        {
+          "id": "A1-boundary-dig-rebuild",
+          "ok": true,
+          "detail": "sector (1, 0, 0) mesh=True build_error=None"
+        },
+        {
+          "id": "A1-neighbors-present",
+          "ok": true,
+          "detail": "neighbor sectors loaded: [(0, 0, 0), (1, 0, 0)]"
+        },
+        {
+          "id": "round-restore",
+          "ok": true,
+          "detail": "restored sand at (8, 5, 4)"
+        }
+      ],
+      "detail": {
+        "cruise_y": 12.0,
+        "route_top_y": 6,
+        "frames_out": 34,
+        "pos_far": [
+          15.333,
+          12.0,
+          4.0
+        ],
+        "drained_far": true,
+        "far_sector": [
+          1,
+          1,
+          0
+        ],
+        "dig_target": [
+          [
+            8,
+            5,
+            4
+          ],
+          "sand",
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "boundary_neighbor_sectors": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "frames_back": 34,
+        "pos_back": [
+          4.0,
+          12.0,
+          4.0
+        ],
+        "drained_home": true,
+        "pos_end": [
+          4.0,
+          6.75,
+          4.0
+        ],
+        "screenshot": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\results\\shot-round10.png"
+      },
+      "save_file": "D:\\workspace\\12-09\\69734\\A\\attempt-2\\repo\\qa\\.probe-home\\saveworld1.dat",
+      "save_consistency": true,
+      "reload_block_total": 35972,
+      "end": {
+        "block_total": 35972,
+        "visible_sectors": 565,
+        "drawn_sectors": 209,
+        "loaded_sectors": 689
+      },
+      "memory": {
+        "peak_rss_kb": 469816,
+        "end_rss_kb": 369852
+      }
+    }
+  ],
+  "checks": [],
+  "verdict": "PASS",
+  "anchor_position": [
+    4.0,
+    6.75,
+    4.0
+  ],
+  "baseline": {
+    "block_total": 29984,
+    "visible_sectors": 565,
+    "drawn_sectors": 209
+  },
+  "concurrency_check": {
+    "ok": true,
+    "drained": true,
+    "sectors": [
+      [
+        -1,
+        0,
+        0
+      ],
+      [
+        0,
+        -1,
+        0
+      ],
+      [
+        0,
+        0,
+        -1
+      ],
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        1,
+        0
+      ],
+      [
+        1,
+        0,
+        0
+      ]
+    ],
+    "pending_left": 0,
+    "unique_sector_registration": true,
+    "shown_keys_subset": true,
+    "build_error": null,
+    "queue_errors": [],
+    "blocks": 1302
+  },
+  "process_peak_rss_kb": 472176,
+  "final_live_world_lists": 209,
+  "gates": [
+    {
+      "id": "A5-block-count-stable",
+      "ok": true,
+      "detail": "distinct block totals across rounds: [35972]"
+    },
+    {
+      "id": "A5-visible-count-stable",
+      "ok": true,
+      "detail": "distinct visible counts across rounds: [565]"
+    },
+    {
+      "id": "A4-save-reload-consistent",
+      "ok": true,
+      "detail": "every round snapshot matched after reload"
+    },
+    {
+      "id": "A3-memory-growth<=30pct",
+      "ok": true,
+      "detail": "round peaks KB=[416456, 395000, 395132, 395344, 395232, 395324, 395076, 395060, 395372, 469816]; round1=416456; max later=469816; ratio=1.128"
+    },
+    {
+      "id": "A3-end-rss-growth<=30pct",
+      "ok": true,
+      "detail": "round end RSS KB=[379296, 384660, 384928, 385268, 386900, 387188, 386760, 389072, 389212, 369852]; ratio=1.026"
+    },
+    {
+      "id": "A2-concurrency-dedup",
+      "ok": true,
+      "detail": "{\"ok\": true, \"drained\": true, \"sectors\": [[-1, 0, 0], [0, -1, 0], [0, 0, -1], [0, 0, 0], [0, 0, 1], [0, 1, 0], [1, 0, 0]], \"pending_left\": 0, \"unique_sector_registration\": true, \"shown_keys_subset\": true, \"build_error\": null, \"queue_errors\": [], \"blocks\": 1302}"
+    },
+    {
+      "id": "no-build-errors",
+      "ok": true,
+      "detail": "no sector mesh rebuild or queue operation raised"
+    },
+    {
+      "id": "A1-round-checks",
+      "ok": true,
+      "detail": "all per-round stream/dig/restore checks passed"
+    }
+  ]
+}

@@ -44,13 +44,20 @@ from .world import Sector
 class WorldGenerator:
     """Generate a world model"""
 
-    def __init__(self):
+    def __init__(self, seed=None):
         self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         """This thread pool will execute one task at a time. Others are stacked,
         waiting for execution."""
 
         self.callback = None
         """Callback for the result of the executor"""
+
+        # Deterministic world seed. When None a random seed is chosen (new
+        # world). The seed is persisted with saves so reloading reproduces
+        # the same terrain for sectors that were not saved.
+        if seed is None:
+            seed = random.getrandbits(64)
+        self.seed = int(seed)
 
         self.hills_enabled = True
         """If True the generator uses a procedural generation for the map.
@@ -93,8 +100,12 @@ class WorldGenerator:
         self.coal_gen = Noise(frequency=1 / (16 * 256), octaves=2, persistence=0.1)
         """Raw generator for ore"""
 
-        self.terrain_gen.randomize()
-        self.cloud_gen.randomize()
+        # Shuffle the noise permutation tables with a seeded, local RNG so
+        # generation is reproducible from the save seed and does not touch
+        # the process-global random stream (which would race with the worker
+        # thread and the main thread's synchronous generation).
+        self._seed_noise(self.terrain_gen, self.seed)
+        self._seed_noise(self.cloud_gen, self.seed ^ 0x9E3779B97F4A7C15)
 
         self.lookup_terrain = []
 
@@ -144,13 +155,31 @@ class WorldGenerator:
         """Set a callback called when a new sector is computed"""
         self.callback = callback
 
+    @staticmethod
+    def _seed_noise(noise, seed):
+        """Shuffle a noise permutation table with a dedicated seeded RNG."""
+        rng = random.Random(int(seed) & 0xFFFFFFFFFFFFFFFF)
+        noise.randint_function = rng.randint
+        noise.randomize()
+
     def request_sector(self, sector):
         """Compute the content of a sector asynchronously and return the result to a
         callback already specified to this generator.
         """
 
         def send_result(future):
-            chunk = future.result()
+            try:
+                chunk = future.result()
+            except concurrent.futures.CancelledError:
+                # The executor was shut down with pending tasks cancelled
+                # (e.g. a probe reload / world teardown); nothing to deliver.
+                return
+            except Exception:
+                # A generation failure must not kill the executor callback
+                # chain; log and let the sector be retried on the next move.
+                import traceback
+                traceback.print_exc()
+                return
             self.callback(chunk)
 
         future = self.executor.submit(self.generate, sector)
@@ -277,15 +306,24 @@ class WorldGenerator:
         # So what it is easier to generate trees between 2 chunks
         sector_root_x = (sector_pos[0] * SECTOR_SIZE // self.tree_chunk_size) * self.tree_chunk_size
         sector_root_z = (sector_pos[2] * SECTOR_SIZE // self.tree_chunk_size) * self.tree_chunk_size
-        random.seed(sector_root_x + sector_root_z)
+        # Every 8-block sector belonging to the same 32x32 root must run the
+        # exact same tree plan so each sector stores the parts of the trees
+        # that fall inside it (this is what keeps trees continuous across
+        # sector seams). A per-call RNG seeded from the root coordinates and
+        # the world seed is deterministic and safe across the worker/main
+        # threads (the process-global random stream is not shared).
+        tree_seed = ((sector_root_x * 73856093)
+                     ^ (sector_root_z * 19349663)
+                     ^ (self.seed & 0xFFFFFFFFFFFFFFFF)) & 0xFFFFFFFFFFFFFFFF
+        rng = random.Random(tree_seed)
 
-        nb_trees = random.randint(0, self.nb_trees)
+        nb_trees = rng.randint(0, self.nb_trees)
         n = self.enclosure_size - 3
         y_pos = self.y - 2
 
         for _ in range(nb_trees):
-            x = sector_root_x + 3 + random.randint(0, self.tree_chunk_size - 7)
-            z = sector_root_z + 3 + random.randint(0, self.tree_chunk_size - 7)
+            x = sector_root_x + 3 + rng.randint(0, self.tree_chunk_size - 7)
+            z = sector_root_z + 3 + rng.randint(0, self.tree_chunk_size - 7)
             if self.enclosure:
                 if x < -n + 2 or x > n - 2 or z < -n + 2 or z > n - 2:
                     continue
@@ -294,13 +332,13 @@ class WorldGenerator:
             if biome not in [DIRT, DIRT_WITH_GRASS, SAND]:
                 continue
             if biome == SAND:
-                height = random.randint(4, 5)
+                height = rng.randint(4, 5)
                 self._create_coconut_tree(chunk, x, start_pos, z, height)
             elif start_pos - self.y > 6:
-                height = random.randint(3, 5)
+                height = rng.randint(3, 5)
                 self._create_fir_tree(chunk, x, start_pos, z, height)
             else:
-                height = random.randint(3, 7 - (start_pos - y_pos) // 3)
+                height = rng.randint(3, 7 - (start_pos - y_pos) // 3)
                 self._create_default_tree(chunk, x, start_pos, z, height)
 
     def _create_plus(self, chunk, x, y, z, block):

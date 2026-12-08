@@ -68,6 +68,21 @@ class Block:
         self.name = name
         self.tex_coords = tex_coords
 
+    def __reduce__(self):
+        # Saved worlds pickle block positions together with the Block instances.
+        # Without this hook, unpickling would create fresh Block objects that are
+        # not the module-level singletons, so identity checks (e.g. the
+        # BEDSTONE protection) would fail after a reload. Route pickling through
+        # the canonical registry so load returns the exact same material object.
+        return (_get_block_by_name, (self.name,))
+
+    def __repr__(self):
+        return 'Block(%r)' % self.name
+
+
+# Canonical registry of every material singleton, keyed by its unique name.
+BLOCKS_BY_NAME = {}
+
 
 DIRT = Block('dirt', _tex_coords((0, 2), (0, 2), (0, 2)))
 DIRT_WITH_GRASS = Block('dirt_with_grass', _tex_coords((1, 3), (0, 2), (0, 3)))
@@ -91,3 +106,20 @@ GOLD_ORE = Block('gold_ore', _tex_coords((3, 4), (3, 4), (3, 4)))
 
 # A reference to the 6 faces (sides) of the blocks:
 FACES = [(0, 1, 0), (0, -1, 0), (-1, 0, 0), (1, 0, 0), (0, 0, 1), (0, 0, -1)]
+
+
+def _get_block_by_name(name):
+    """Return the canonical Block singleton for `name` (used by pickle)."""
+    try:
+        return BLOCKS_BY_NAME[name]
+    except KeyError:
+        # Forward compatibility with saves created by newer versions: fall
+        # back to a generic block carrying no texture coordinates is not
+        # possible, so re-raise with a clearer message.
+        raise KeyError('Unknown block material in save: %r' % (name,))
+
+
+# Register every material singleton so Block.__reduce__ can resolve it.
+for _block in list(globals().values()):
+    if isinstance(_block, Block):
+        BLOCKS_BY_NAME[_block.name] = _block
