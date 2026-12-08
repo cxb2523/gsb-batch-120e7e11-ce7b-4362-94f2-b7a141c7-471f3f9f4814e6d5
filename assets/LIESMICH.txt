@@ -1,0 +1,15 @@
+fertige assets für three.js (kein gltf/glb). jede datei ist ein asset, meist unter 1 KB.
+
+neues asset: datei name.js anlegen (nur a-z 0-9 _ -), dann index-erzeugen.cmd.
+
+export default {
+  de: "Name", en: "Name", fest: true,
+  bau(b) {
+    b.kasten(farbe, [x, y, z], [breite, höhe, tiefe], [rx, ry, rz]);
+    b.walze(farbe, [x, y, z], radius, höhe, [rx, ry, rz], obenAnteil, ecken);
+    b.knolle(farbe, [x, y, z], [rx, ry, rz], [dreh], feinheit);
+  }
+};
+
+einheit meter, y = 0 ist der boden. fest = kasten-kollision um das ganze asset.
+alle teile werden zu einem netz verschmolzen, gleiche assets werden instanziert (ein draw call).
