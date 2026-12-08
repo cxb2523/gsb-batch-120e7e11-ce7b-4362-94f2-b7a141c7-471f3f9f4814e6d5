@@ -16,7 +16,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 wasm-bindgen = "*"
-rand = "*"
 getrandom = { version = "0.3", features = ["wasm_js"] }
 serde = { version = "*", features = ["derive"] }
 serde_yaml = "*"
@@ -36,7 +35,6 @@ glob = "*"
 
 [dev-dependencies]
 glob = "*"
-rand_chacha = "*"
 
 [features]
 bench = []

@@ -3,8 +3,9 @@ use crate::error;
 use serde::Deserialize;
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
+#[allow(clippy::float_cmp)] // lint originates in the wasm_bindgen enum expansion
 #[wasm_bindgen]
-#[derive(Serialize, Deserialize, Hash, Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Hash, Copy, Clone, Debug, PartialEq, Eq, Ord, PartialOrd)]
 #[repr(u32)]
 pub enum Kind {
     __Kind__

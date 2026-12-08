@@ -2,22 +2,18 @@ use convert_case::Case;
 use convert_case::Casing;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
-use std::env;
 use std::fs;
 use std::fs::File;
 use std::io::Write;
+
+use super::gravitle_root;
+
 pub fn build_alchemy_mermaid() -> Result<(), std::io::Error> {
-    let envs = env::vars().collect::<HashMap<String, String>>();
-    let in_ = fs::read_to_string(format!(
-        "{}/github.com/loicbourgois/gravitle/gravithrust/alchemy.txt",
-        envs["HOME"]
-    ))
-    .expect("Should have been able to read the file");
+    let root = gravitle_root();
+    let in_ = fs::read_to_string(root.join("gravithrust/alchemy.txt"))
+        .expect("Should have been able to read alchemy.txt");
     writeln!(
-        File::create(format!(
-            "{}/github.com/loicbourgois/gravitle/gravithrust/alchemy.mmd",
-            envs["HOME"]
-        ))?,
+        File::create(root.join("gravithrust/alchemy.mmd"))?,
         "flowchart LR\n  {}",
         in_.split('\n')
             .collect::<Vec<_>>()
@@ -47,6 +43,7 @@ pub fn build_alchemy_mermaid() -> Result<(), std::io::Error> {
             .join("\n  "),
     )
 }
+
 pub fn alchemy_transfer(in_: &str, qks_by_k: &mut HashMap<String, BTreeSet<String>>) -> String {
     in_.split('\n')
         .collect::<Vec<_>>()
@@ -67,7 +64,7 @@ pub fn alchemy_transfer(in_: &str, qks_by_k: &mut HashMap<String, BTreeSet<Strin
             [
                 format!("// {k}"),
                 format!("(Kind::{k1}, Kind::{k2}, QuantityKind::{qk}) => {{"),
-                format!("  {function_name}(p1, p2, pi1, pi2, QuantityKind::{qk});"),
+                format!("  {function_name}(p1, p2, pi1, pi2, QuantityKind::{qk}, ledger);"),
                 format!("}}"),
             ]
             .join("\n")
@@ -75,6 +72,7 @@ pub fn alchemy_transfer(in_: &str, qks_by_k: &mut HashMap<String, BTreeSet<Strin
         .collect::<Vec<_>>()
         .join("\n  ")
 }
+
 pub fn alchemy_transform(in_: &str) -> String {
     in_.split('\n')
         .collect::<Vec<_>>()
@@ -116,7 +114,7 @@ pub fn alchemy_transform(in_: &str) -> String {
                     let words_ = x.split('*').collect::<Vec<_>>();
                     let qk = words_[1].from_case(Case::Snake).to_case(Case::UpperCamel);
                     let quantity = words_[0];
-                    format!("p1.remove_quantity(QuantityKind::{qk}, {quantity});")
+                    format!("p1.consume_quantity(QuantityKind::{qk}, {quantity}, ledger);")
                 })
                 .collect();
             let mut actions_2: Vec<_> = outputs
@@ -126,7 +124,7 @@ pub fn alchemy_transform(in_: &str) -> String {
                     let words_ = x.split('*').collect::<Vec<_>>();
                     let qk = words_[1].from_case(Case::Snake).to_case(Case::UpperCamel);
                     let quantity = words_[0];
-                    format!("p1.add_quantity(QuantityKind::{qk}, {quantity});")
+                    format!("p1.produce_quantity(QuantityKind::{qk}, {quantity}, ledger);")
                 })
                 .collect();
             actions.append(&mut actions_2);
@@ -134,8 +132,8 @@ pub fn alchemy_transform(in_: &str) -> String {
             let action_str = actions.join("\n");
             [
                 format!("// {line}"),
-                format!("Kind::{k1} => {{"),
-                format!("  if {condition_str} {{"),
+                format!("Kind::{k1} => {{").to_string(),
+                format!("  if {condition_str} {{").to_string(),
                 format!("    {action_str}"),
                 format!("    pi1.new_state = Some(State {{live: p1.live}});"),
                 format!("  }}"),
@@ -146,49 +144,41 @@ pub fn alchemy_transform(in_: &str) -> String {
         .collect::<Vec<_>>()
         .join("\n  ")
 }
+
 pub fn build_alchemy_rs(kinds: &[&String]) -> Result<(), std::io::Error> {
-    let envs = env::vars().collect::<HashMap<String, String>>();
-    let in_ = fs::read_to_string(format!(
-        "{}/github.com/loicbourgois/gravitle/gravithrust/alchemy.txt",
-        envs["HOME"]
-    ))?;
+    let root = gravitle_root();
+    let in_ = fs::read_to_string(root.join("gravithrust/alchemy.txt"))?;
     let mut qks_by_k: HashMap<String, BTreeSet<String>> = HashMap::new();
     writeln!(
-        File::create(format!(
-            "{}/github.com/loicbourgois/gravitle/gravithrust/src/alchemy_generated.rs",
-            envs["HOME"]
-        ))?,
+        File::create(root.join("gravithrust/src/alchemy_generated.rs"))?,
         "{}",
-        fs::read_to_string(format!(
-            "{}/github.com/loicbourgois/gravitle/resources/template/alchemy_generated.rs",
-            envs["HOME"]
-        ))
-        .expect("Should have been able to read the file")
-        .replace(
-            "//__ALCHEMY_TRANSFER__//",
-            &alchemy_transfer(&in_, &mut qks_by_k)
-        )
-        .replace("//__ALCHEMY_TRANSFORM__//", &alchemy_transform(&in_))
-        .replace(
-            "//__QKS__//",
-            &kinds
-                .iter()
-                .map(|k| {
-                    let kind = k.from_case(Case::Snake).to_case(Case::UpperCamel);
-                    let qks = qks_by_k
-                        .entry(kind.clone())
-                        .or_default()
-                        .iter()
-                        .map(|x| {
-                            let aa = x;
-                            format!("QuantityKind::{aa}")
-                        })
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    format!("Kind::{kind} => &[{qks}],")
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        )
+        fs::read_to_string(root.join("resources/template/alchemy_generated.rs"))
+            .expect("Should have been able to read the template")
+            .replace(
+                "//__ALCHEMY_TRANSFER__//",
+                &alchemy_transfer(&in_, &mut qks_by_k)
+            )
+            .replace("//__ALCHEMY_TRANSFORM__//", &alchemy_transform(&in_))
+            .replace(
+                "//__QKS__//",
+                &kinds
+                    .iter()
+                    .map(|k| {
+                        let kind = k.from_case(Case::Snake).to_case(Case::UpperCamel);
+                        let qks = qks_by_k
+                            .entry(kind.clone())
+                            .or_default()
+                            .iter()
+                            .map(|x| {
+                                let aa = x;
+                                format!("QuantityKind::{aa}")
+                            })
+                            .collect::<Vec<_>>()
+                            .join(",");
+                        format!("Kind::{kind} => &[{qks}],")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
     )
 }

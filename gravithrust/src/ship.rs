@@ -1,4 +1,5 @@
 use crate::job::Job;
+use crate::material::MaterialIntent;
 use crate::math::Vector;
 use crate::math::wrap_around;
 use crate::particle::Particle;
@@ -22,6 +23,9 @@ pub struct ShipMore {
     pub job: Option<Job>,
     pub sid: usize,
     pub orientation_mode: OrientationMode,
+    /// Active material-flow phase; retained across ticks where no task condition
+    /// matches so partially loaded ships keep their collect/deliver objective.
+    pub intent: Option<MaterialIntent>,
 }
 use serde::Deserialize;
 use serde::Serialize;

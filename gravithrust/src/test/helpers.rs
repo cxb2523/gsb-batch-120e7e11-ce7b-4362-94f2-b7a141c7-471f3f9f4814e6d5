@@ -1,17 +1,30 @@
 use crate::gravithrust::Gravithrust;
 use anyhow::Result;
-use std::collections::HashMap;
-use std::env;
-use std::fs;
+use std::path::PathBuf;
+
+/// Repository root: prefer `CARGO_MANIFEST_DIR/..` (the `gravithrust/` crate
+/// dir), then the legacy `$HOME/github.com/loicbourgois/gravitle` layout.
+pub fn repo_root() -> PathBuf {
+    if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
+        let p = PathBuf::from(manifest).join("..");
+        if p.join("resources/blueprint").exists() {
+            return p.canonicalize().unwrap_or(p);
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join("github.com/loicbourgois/gravitle");
+    }
+    PathBuf::from(".")
+}
+
 pub fn setup_simulation() -> Gravithrust {
-    let envs = env::vars().collect::<HashMap<String, String>>();
-    let path = format!(
-        "{}/github.com/loicbourgois/gravitle/resources/blueprint/plasma_collector.yml",
-        envs["HOME"]
-    );
-    let yaml = match fs::read_to_string(path) {
+    let path = repo_root()
+        .join("resources/blueprint/plasma_collector.yml")
+        .to_string_lossy()
+        .into_owned();
+    let yaml = match std::fs::read_to_string(&path) {
         Ok(content) => content,
-        Err(_error) => panic!("Could not read file"),
+        Err(_error) => panic!("Could not read file {path}"),
     };
     let mut gravithrust = Gravithrust::new(
         0.005,       // diameter
@@ -29,7 +42,7 @@ pub fn setup_simulation() -> Gravithrust {
     gravithrust
 }
 pub fn set_job_by_path(g: &mut Gravithrust, path: &str) -> Result<()> {
-    let job_json = fs::read_to_string(path)?;
+    let job_json = std::fs::read_to_string(path)?;
     g.set_job(0, &job_json);
     Ok(())
 }

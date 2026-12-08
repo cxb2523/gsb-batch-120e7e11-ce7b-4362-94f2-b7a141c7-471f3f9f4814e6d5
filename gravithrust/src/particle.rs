@@ -1,5 +1,6 @@
 use crate::error;
 use crate::kind::Kind;
+use crate::material::MaterialLedger;
 use crate::math::Vector;
 use crate::math::WrapAroundResponse;
 use crate::math::delta;
@@ -10,6 +11,7 @@ use serde::Serialize;
 use strum_macros::EnumIter;
 use wasm_bindgen::prelude::wasm_bindgen;
 pub type Particles = Vec<Particle>;
+#[allow(clippy::float_cmp)] // lint originates in the wasm_bindgen enum expansion
 #[wasm_bindgen]
 #[derive(
     Serialize, Deserialize, Hash, Copy, Clone, Debug, Eq, EnumIter, Ord, PartialOrd, PartialEq,
@@ -147,6 +149,29 @@ impl Particle {
                 panic!();
             }
         }
+    }
+
+    /// Production/transform addition that is guaranteed capacity-checked by the
+    /// caller and recorded in the scenario ledger for exact balance audits.
+    pub fn produce_quantity(
+        &mut self,
+        qk: QuantityKind,
+        q: u32,
+        ledger: &mut MaterialLedger,
+    ) {
+        self.add_quantity(qk, q);
+        ledger.record_produce(qk, q);
+    }
+
+    /// Consumption (recipe input / booster burn) with ledger recording.
+    pub fn consume_quantity(
+        &mut self,
+        qk: QuantityKind,
+        q: u32,
+        ledger: &mut MaterialLedger,
+    ) {
+        self.remove_quantity(qk, q);
+        ledger.record_consume(qk, q);
     }
 }
 impl Default for Particle {

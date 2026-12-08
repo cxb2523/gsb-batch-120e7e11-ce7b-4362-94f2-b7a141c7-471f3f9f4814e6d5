@@ -21,5 +21,6 @@ cargo clippy --release \
     -A dead_code \
     -A clippy::format_push_string  \
     -A clippy::ref_as_ptr \
-    -A clippy::collapsible_match
+    -A clippy::collapsible_match \
+    -A clippy::float_cmp
 echo "✅ lint_gravithrust"

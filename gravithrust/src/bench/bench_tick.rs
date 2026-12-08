@@ -38,6 +38,7 @@ fn bench_tick_partial_compute_collision_responses(b: &mut Bencher) {
             &mut g.particles,
             &mut g.particles_internal,
             &g.grid,
+            &mut g.material_ledger,
         )
     });
 }
@@ -50,6 +51,7 @@ fn bench_tick_partial_compute_collision_responses_2(b: &mut Bencher) {
             &mut g.particles,
             &mut g.particles_internal,
             &g.grid,
+            &mut g.material_ledger,
         )
     });
 }
@@ -63,6 +65,7 @@ fn bench_tick_partial_compute_link_responses(b: &mut Bencher) {
             &mut g.particles_internal,
             &mut g.links,
             &mut g.links_js,
+            &mut g.material_ledger,
         )
     });
 }

@@ -5,10 +5,10 @@ use crate::particle::Particle;
 use crate::particle::QuantityKind;
 use crate::ship::Ship;
 use crate::ship::ShipMore;
-use rand::prelude::IndexedRandom;
-use rand::rng;
-// use rand::seq::SliceRandom;
 use std::cmp::Ordering;
+// Deterministic tie-break: among warehouses with the same minimum stock the
+// smallest particle id wins (previously a process-global RNG made repeated
+// runs diverge).
 pub fn deliver_closest(
     s: &Ship,
     sm: &mut ShipMore,
@@ -74,7 +74,9 @@ pub fn deliver_less_quantity(
                     }
                 }
             }
-            sm.target_pid = target_pids.choose(&mut rng()).copied();
+            // All candidates share the same minimum quantity; pick the
+            // smallest id for a deterministic, order-independent choice.
+            sm.target_pid = target_pids.into_iter().min();
             match sm.target_pid {
                 Some(pid) => {
                     let p = &particles[pid];

@@ -1,0 +1,67 @@
+{
+  "cap_violation_count": 0,
+  "cap_violations_sample": [],
+  "determinism_repeat": {
+    "frames": 1200,
+    "hash_a": "30d43a4f0e26bd80",
+    "hash_b": "30d43a4f0e26bd80",
+    "match": true,
+    "transitions_a": {
+      "coal_collector#0": 4,
+      "coal_collector#1": 2,
+      "iron_ore_collector#0": 3,
+      "iron_ore_collector#1": 2,
+      "luciole_5#0": 13,
+      "luciole_5#1": 12
+    },
+    "transitions_b": {
+      "coal_collector#0": 4,
+      "coal_collector#1": 2,
+      "iron_ore_collector#0": 3,
+      "iron_ore_collector#1": 2,
+      "luciole_5#0": 13,
+      "luciole_5#1": 12
+    }
+  },
+  "final_global_totals": {
+    "Coal": 120,
+    "Energy": 5109234,
+    "IronOre": 120
+  },
+  "frame_us": {
+    "first_100_max": 1186,
+    "first_100_mean": 923.46,
+    "first_100_p95": 1120.0,
+    "frames_250_500_mean": 2180.672,
+    "last_100_max": 3056,
+    "last_100_mean": 1141.23,
+    "last_100_p95": 2170.0,
+    "last_250_minus_150_mean": 2066.82,
+    "late_over_early_ratio": 0.523338677251783,
+    "mid_mean": 939.06,
+    "mid_p95": 1150.0,
+    "overall_mean": 1438.686
+  },
+  "frames": 3000,
+  "hash_full_run": "9abec9fb883b976a",
+  "label": "fixed2",
+  "links": 320,
+  "particles": 158,
+  "ring_sizes": {
+    "avg_durations": 1000,
+    "avg_durations_vec": 1000,
+    "durations": 10000
+  },
+  "ships": 6,
+  "sub_steps_per_frame": 32,
+  "target_transition_total": 111,
+  "target_transitions_per_ship": {
+    "coal_collector#0": 9,
+    "coal_collector#1": 8,
+    "iron_ore_collector#0": 8,
+    "iron_ore_collector#1": 7,
+    "luciole_5#0": 39,
+    "luciole_5#1": 40
+  },
+  "wall_elapsed_s": 4.3260941
+}

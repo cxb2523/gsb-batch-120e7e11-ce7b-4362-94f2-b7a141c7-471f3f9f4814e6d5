@@ -3,19 +3,17 @@ use crate::blueprint::load_raw_blueprint;
 use crate::gravithrust::Gravithrust;
 use crate::particle::Particle;
 use crate::ship::Ship;
+use crate::test::helpers::repo_root;
 use anyhow::Result;
 use glob::glob;
-use std::collections::HashMap;
-use std::env;
 use std::fs;
 use std::mem;
 #[test]
 fn test_parse_blueprint() {
-    let envs = env::vars().collect::<HashMap<String, String>>();
-    let path = format!(
-        "{}/github.com/loicbourgois/gravitle/resources/blueprint/*.yml",
-        envs["HOME"],
-    );
+    let path = repo_root()
+        .join("resources/blueprint/*.yml")
+        .to_string_lossy()
+        .into_owned();
     for e in glob(&path).expect("Failed to read glob pattern") {
         let pathbuf = e.unwrap();
         let path = pathbuf.to_str().unwrap();

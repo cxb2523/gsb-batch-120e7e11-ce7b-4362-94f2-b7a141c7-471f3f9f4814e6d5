@@ -1,7 +1,15 @@
 #![cfg_attr(feature = "bench", feature(test))]
+// The `float_cmp` pedantic lint is attributed to `#[wasm_bindgen]` enum
+// expansions (the enums themselves contain no floats); the simulation also
+// intentionally uses ordered float distance/threshold comparisons.
+#![allow(clippy::float_cmp)]
 // #![warn(clippy::disallowed_types)]
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::wasm_bindgen;
+// The legacy action target-pickers remain part of the crate's internal API and
+// are kept deterministic; the job driver in gravithrust_check_job now owns the
+// full validate/resolve/settle loop.
+#[allow(dead_code, unused_imports)]
 mod action;
 mod alchemy;
 mod alchemy_generated;
@@ -18,8 +26,10 @@ mod kind_generated;
 mod link;
 mod math;
 mod math_small;
+mod material;
 mod movement;
 mod particle;
+mod rng;
 mod ship;
 mod test;
 #[cfg(target_arch = "wasm32")]

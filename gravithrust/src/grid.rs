@@ -19,7 +19,7 @@ impl Grid {
                 let x_side = x + side;
                 let grid_xs = [(x_side - 1) % side, x_side % side, (x_side + 1) % side];
                 let grid_ys = [(y_side - 1) % side, y_side % side, (y_side + 1) % side];
-                assert!(grid_id(x, y, grid.side) == grid.gids.len());
+                assert_eq!(grid_id(x, y, grid.side), grid.gids.len());
                 grid.gids.push([
                     grid_id(grid_xs[0], grid_ys[0], grid.side),
                     grid_id(grid_xs[0], grid_ys[1], grid.side),

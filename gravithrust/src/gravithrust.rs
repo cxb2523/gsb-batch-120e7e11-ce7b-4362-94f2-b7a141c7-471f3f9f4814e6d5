@@ -16,12 +16,14 @@ use crate::math::Vector;
 use crate::math::normalize_2;
 use crate::math::radians;
 use crate::math::wrap_around;
+use crate::material::MaterialLedger;
 use crate::movement::apply_movement_action;
 use crate::now;
 use crate::particle::Particle;
 use crate::particle::ParticleInternal;
 use crate::particle::Quantities;
 use crate::particle::QuantityKind;
+use crate::rng::DeterministicRng;
 use crate::ship::Ship;
 use crate::ship::ShipControl;
 use crate::ship::ShipMore;
@@ -29,15 +31,16 @@ use crate::ship::ship_orientation;
 use crate::ship::ship_position;
 use serde::Deserialize;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
 use wasm_bindgen::prelude::wasm_bindgen;
 #[derive(Debug, Serialize, Deserialize)]
 pub struct GravithrustState {
-    pub capacity: HashMap<Kind, HashMap<QuantityKind, u32>>,
-    pub quantity: HashMap<Kind, HashMap<QuantityKind, u32>>,
-    pub count: HashMap<Kind, u32>,
+    pub capacity: BTreeMap<Kind, BTreeMap<QuantityKind, u32>>,
+    pub quantity: BTreeMap<Kind, BTreeMap<QuantityKind, u32>>,
+    pub count: BTreeMap<Kind, u32>,
 }
 #[wasm_bindgen]
 pub struct Gravithrust {
@@ -79,6 +82,21 @@ pub struct Gravithrust {
     pub avg_durations: VecDeque<Duration>,
     #[wasm_bindgen(skip)]
     pub avg_durations_vec: Vec<Duration>,
+    /// Deterministic RNG for the random job conditions / tie-breaks.
+    #[wasm_bindgen(skip)]
+    pub rng: DeterministicRng,
+    /// Cumulative, bounded material accounting (production/consumption/moves).
+    #[wasm_bindgen(skip)]
+    pub material_ledger: MaterialLedger,
+    /// Per-tick index `Kind -> particle ids` rebuilt lazily once per tick so
+    /// target selection is linear in the number of parts, not ships * particles.
+    #[wasm_bindgen(skip)]
+    pub kind_index: HashMap<Kind, Vec<usize>>,
+    #[wasm_bindgen(skip)]
+    pub kind_index_stamp: u32,
+    /// Radius (in normalized world units) within which a ship can dock and
+    /// settle material with its current target warehouse.
+    pub dock_radius: f32,
 }
 #[wasm_bindgen]
 #[derive(Copy, Clone)]
@@ -126,9 +144,9 @@ impl Gravithrust {
             slow_down_max_speed_to_target_ratio,
             booster_acceleration,
             state: GravithrustState {
-                capacity: HashMap::new(),
-                count: HashMap::new(),
-                quantity: HashMap::new(),
+                capacity: BTreeMap::new(),
+                count: BTreeMap::new(),
+                quantity: BTreeMap::new(),
             },
             live_particles: HashSet::new(),
             dead_particles: HashSet::new(),
@@ -143,7 +161,38 @@ impl Gravithrust {
             },
             avg_durations: VecDeque::new(),
             avg_durations_vec: Vec::new(),
+            rng: DeterministicRng::default(),
+            material_ledger: MaterialLedger::default(),
+            kind_index: HashMap::new(),
+            kind_index_stamp: u32::MAX,
+            // Docking interaction radius at the scale of a ship plus a
+            // multi-part warehouse cluster (blueprint edge = diameter). The
+            // old collision-only transfer needed sub-edge coincidence, which
+            // left material stuck; this is the task-driven logistics range.
+            dock_radius: diameter * 20.0,
         }
+    }
+
+    /// Full scenario reset: drops every entity, stock, production progress,
+    /// target pointer, job phase, timing/summary ring and accounting counter,
+    /// then rebuilds an empty simulation with the same configuration. This is
+    /// the Rust-side equivalent of reloading the mining scene; repeated runs
+    /// from a reset state are byte-for-byte reproducible.
+    pub fn reset_world(&mut self) {
+        let fresh = Gravithrust::new(
+            self.diameter,
+            self.sub_steps,
+            self.max_rotation_speed,
+            self.grid.side as u32,
+            self.max_speed_at_target,
+            self.forward_max_speed,
+            self.forward_max_angle,
+            self.slow_down_max_angle,
+            self.slow_down_max_speed_to_target_ratio,
+            self.booster_acceleration,
+        );
+        *self = fresh;
+        log("Gravithrust reset");
     }
 
     pub fn print_particle(&self, pid: usize) {
@@ -259,6 +308,7 @@ impl Gravithrust {
             job: None,
             sid,
             orientation_mode: blueprint.orientation_mode,
+            intent: None,
         };
         self.ships.push(ship);
         self.ships[sid].p = ship_position(&self.particles, &ship_more);
@@ -441,7 +491,6 @@ impl Gravithrust {
             }
         }
     }
-
     pub fn get_state(&mut self) -> String {
         serde_json::to_string(&self.state).unwrap()
     }
@@ -453,7 +502,7 @@ impl Gravithrust {
     pub fn alchemy_transform(&mut self) {
         for (pid, p1) in self.particles.iter_mut().enumerate() {
             let pi1 = &mut self.particles_internal[pid];
-            alchemy_transform(p1, pi1);
+            alchemy_transform(p1, pi1, &mut self.material_ledger);
         }
     }
 
@@ -471,6 +520,7 @@ impl Gravithrust {
             &mut self.particles,
             &mut self.particles_internal,
             &self.grid,
+            &mut self.material_ledger,
         );
         let c = elapsed_secs_f32(ic);
         let id = now();
@@ -480,6 +530,7 @@ impl Gravithrust {
             &mut self.particles_internal,
             &mut self.links,
             &mut self.links_js,
+            &mut self.material_ledger,
         );
         let d = elapsed_secs_f32(id);
         let ie = now();

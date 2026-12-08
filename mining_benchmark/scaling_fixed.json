@@ -1,0 +1,38 @@
+[
+  {
+    "collector_pairs": 2,
+    "frame_mean_us": 903.06,
+    "frame_median_us": 869.0,
+    "frame_p95_us": 1120.0,
+    "links": 320,
+    "particles": 158,
+    "ships": 6
+  },
+  {
+    "collector_pairs": 4,
+    "frame_mean_us": 1167.725,
+    "frame_median_us": 1137.0,
+    "frame_p95_us": 1372.0,
+    "links": 432,
+    "particles": 218,
+    "ships": 10
+  },
+  {
+    "collector_pairs": 8,
+    "frame_mean_us": 1721.085,
+    "frame_median_us": 1694.0,
+    "frame_p95_us": 1951.0,
+    "links": 656,
+    "particles": 338,
+    "ships": 18
+  },
+  {
+    "collector_pairs": 16,
+    "frame_mean_us": 2832.355,
+    "frame_median_us": 2784.0,
+    "frame_p95_us": 3233.0,
+    "links": 1104,
+    "particles": 578,
+    "ships": 34
+  }
+]

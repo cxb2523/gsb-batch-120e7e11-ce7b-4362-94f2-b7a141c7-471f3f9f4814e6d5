@@ -1,5 +1,6 @@
 use crate::alchemy::transfer_from_to;
 use crate::kind::Kind;
+use crate::material::MaterialLedger;
 use crate::particle::ParticleInternal;
 use crate::particle::QuantityKind;
 use crate::particle::State;
@@ -11,13 +12,18 @@ pub fn process_alchemy_transfer(
     pi1: &mut ParticleInternal,
     pi2: &mut ParticleInternal,
     qk: QuantityKind,
+    ledger: &mut MaterialLedger,
 ) {
     match (p1.k, p2.k, qk) {
         //__ALCHEMY_TRANSFER__//
         _ => {}
     }
 }
-pub fn alchemy_transform(p1: &mut Particle, pi1: &mut ParticleInternal) {
+pub fn alchemy_transform(
+    p1: &mut Particle,
+    pi1: &mut ParticleInternal,
+    ledger: &mut MaterialLedger,
+) {
     if p1.live == 0 {
         return;
     }

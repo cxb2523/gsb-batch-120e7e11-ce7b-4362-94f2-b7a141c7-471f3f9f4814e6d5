@@ -10,6 +10,7 @@ pub struct Task {
     pub conditions: Vec<Condition>,
     pub action: Action,
 }
+#[allow(clippy::float_cmp)] // lint originates in the wasm_bindgen enum expansion
 #[wasm_bindgen]
 #[derive(Debug, Serialize, Deserialize, Copy, Clone, PartialEq, Eq)]
 #[repr(u32)]
@@ -31,6 +32,7 @@ pub enum Condition {
     Random1Per10,
     Random1Per100,
 }
+#[allow(clippy::float_cmp)] // lint originates in the wasm_bindgen enum expansion
 #[wasm_bindgen]
 #[derive(Debug, Serialize, Deserialize, Copy, Clone, PartialEq, Eq)]
 #[repr(u32)]

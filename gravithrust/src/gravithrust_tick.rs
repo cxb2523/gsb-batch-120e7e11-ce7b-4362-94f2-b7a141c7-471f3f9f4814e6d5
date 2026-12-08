@@ -6,6 +6,7 @@ use crate::grid::grid_id_position;
 use crate::kind::Kind;
 use crate::link::Link;
 use crate::link::LinkJS;
+use crate::material::MaterialLedger;
 use crate::math::Vector;
 use crate::math::normalize;
 use crate::math::wrap_around;
@@ -47,6 +48,7 @@ pub fn compute_collision_responses(
     particles: &mut [Particle],
     particles_internal: &mut [ParticleInternal],
     grid: &Grid,
+    ledger: &mut MaterialLedger,
 ) {
     let crdp = 0.01; // collision response delta (position)
     let crdv = 0.90; // collision response delta (velocity)
@@ -70,7 +72,7 @@ pub fn compute_collision_responses(
                     if wa.d_sqrd < diameter_sqrd {
                         let pi1 = &mut particles_internal[p1.idx];
                         let pi2 = &mut (*particles_internal_pointer)[p2.idx];
-                        alchemy_transfer(p1_, p2, pi1, pi2);
+                        alchemy_transfer(p1_, p2, pi1, pi2, ledger);
                         if particle::do_collision(p1) && particle::do_collision(p2) {
                             let cr = collision_response(&wa, p1, p2);
                             if !cr.x.is_nan() && !cr.y.is_nan() {
@@ -96,6 +98,7 @@ pub fn compute_collision_responses_2(
     particles: &mut [Particle],
     particles_internal: &mut [ParticleInternal],
     grid: &Grid,
+    ledger: &mut MaterialLedger,
 ) {
     let crdp = 0.01; // collision response delta (position)
     let crdv = 0.90; // collision response delta (velocity)
@@ -135,7 +138,7 @@ pub fn compute_collision_responses_2(
                     if wa.d_sqrd < diameter_sqrd {
                         let pi1 = &mut particles_internal[p1.idx];
                         let pi2 = &mut (*particles_internal_2)[p2.idx];
-                        alchemy_transfer(p1_, p2, pi1, pi2);
+                        alchemy_transfer(p1_, p2, pi1, pi2, ledger);
                         if particle::do_collision(p1) && particle::do_collision(p2) {
                             let cr = collision_response(&wa, p1, p2);
                             if !cr.x.is_nan() && !cr.y.is_nan() {
@@ -161,6 +164,7 @@ pub fn compute_link_responses(
     particles_internal: &mut [ParticleInternal],
     links: &mut [Link],
     links_js: &mut [LinkJS],
+    ledger: &mut MaterialLedger,
 ) {
     let link_strengh = 0.01;
     let link_length_ratio = 1.01;
@@ -177,7 +181,7 @@ pub fn compute_link_responses(
             }
             let pi1 = &mut particles_internal[p1.idx];
             let pi2 = &mut (*particles_internal_2)[p2.idx];
-            alchemy_transfer(p1, p2, pi1, pi2);
+            alchemy_transfer(p1, p2, pi1, pi2, ledger);
             if p1.k.is_static() && p2.k.is_static() {
                 continue;
             }

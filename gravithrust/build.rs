@@ -1,12 +1,11 @@
 use anyhow::Result;
 use convert_case::Case;
 use convert_case::Casing;
-use std::collections::HashMap;
-use std::env;
 mod builder;
 mod src;
 use crate::builder::alchemy::build_alchemy_mermaid;
 use crate::builder::alchemy::build_alchemy_rs;
+use crate::builder::gravitle_root;
 use crate::builder::helpers::disk_generated;
 use crate::builder::helpers::kind_generated_js;
 use crate::builder::helpers::kind_generated_wgsl;
@@ -16,21 +15,15 @@ use std::fs;
 use std::fs::File;
 use std::io::Write;
 fn main() -> Result<(), std::io::Error> {
-    let envs = env::vars().collect::<HashMap<String, String>>();
-    let mut kind_generated_rs = fs::read_to_string(format!(
-        "{}/github.com/loicbourgois/gravitle/resources/template/kind_generated.rs",
-        envs["HOME"]
-    ))
-    .expect("Should have been able to read the file");
+    let root = gravitle_root();
+    let mut kind_generated_rs = fs::read_to_string(root.join("resources/template/kind_generated.rs"))
+        .expect("Should have been able to read the kind template");
     let mut aa = String::new();
     let mut bb = String::new();
     let mut kinds_set: BTreeSet<String> = BTreeSet::new();
     let mut static_kind_set: BTreeSet<String> = BTreeSet::new();
-    let in_ = fs::read_to_string(format!(
-        "{}/github.com/loicbourgois/gravitle/gravithrust/alchemy.txt",
-        envs["HOME"]
-    ))
-    .expect("Should have been able to read the file");
+    let in_ = fs::read_to_string(root.join("gravithrust/alchemy.txt"))
+        .expect("Should have been able to read alchemy.txt");
     in_.split('\n').collect::<Vec<_>>().iter().for_each(|k| {
         let words = k.split(' ').collect::<Vec<_>>();
         if words.len() == 4 {
@@ -67,10 +60,7 @@ fn main() -> Result<(), std::io::Error> {
             .join("|"),
     );
     writeln!(
-        File::create(format!(
-            "{}/github.com/loicbourgois/gravitle/gravithrust/src/kind_generated.rs",
-            envs["HOME"]
-        ))?,
+        File::create(root.join("gravithrust/src/kind_generated.rs"))?,
         "{kind_generated_rs}"
     )?;
     kind_generated_js(&kinds)?;
