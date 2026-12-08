@@ -9,7 +9,7 @@ registerSkill('cellRanged', {
       const tg=f.nearestEnemy();
       if(tg){ const a=Math.atan2(tg.y-f.y,tg.x-f.x), sp=s.bulletSpeed||470;
         bullets.push({x:f.x,y:f.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,
-          team:f.team, dmg:s.bulletDmg*f.dmgMult, life:2, speed:sp}); }
+          team:f.team, dmg:s.bulletDmg*f.dmgMult, life:2, speed:sp, src:f}); }
       f.sk.t=s.fireCD;
     }
   }

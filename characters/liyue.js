@@ -6,8 +6,11 @@ registerSkill('rewind', {
   badges:(s,L,T)=>[L('时空回溯','Time rewind')+' '+s.back+'s', `${L('伤害','Dmg')} ${T(s.dmg)}`],
   tick(f, dt, s){
     // 持续记录快照（位置 + 血量），只保留最近 back 秒
+    // 跨局作废：否则上一局攒下的 snaps 会把新一局拉回上一局的位置
+    if(f.sk.snapsSeq!==battleSeq){ f.sk.snaps=[]; f.sk.snapsSeq=battleSeq; }
     if(!f.sk.snaps) f.sk.snaps=[];
     f.sk.snaps.push({t:battleT, x:f.x, y:f.y, hp:f.hp});
+    // 按时间戳裁剪（不是条数），长时间对局内存不随对局时长增长
     while(f.sk.snaps.length && battleT - f.sk.snaps[0].t > s.back) f.sk.snaps.shift();
 
     if(f.sk.beam){ f.sk.beam.t-=dt; if(f.sk.beam.t<=0) f.sk.beam=null; }

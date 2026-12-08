@@ -1,17 +1,20 @@
 // characters/fangyuan.js —— 古月方源《蛊真人》春秋蝉
 // 设计要点：全场时光倒流，但方源的成长按「真实流逝时间」计算，永不被自己的技能回溯。
-// 执行一次全场回溯：把所有单位（含已阵亡者）拉回 n 秒前。成功返回 true
+//
+// 与机制（如细胞分裂）协同的关键：
+//   · 快照记录的是「整场」的权威状态：每个单位的位置/血量/护盾/速度，外加机制自报的账本
+//     （见 mechanics/*.js 的 snapshot 钩子）。回溯 = 把战场恢复到那一刻的样子，
+//     而不是"尽量沿着恢复"。
+//   · 快照之后才生成的单位（分裂出的新细胞、召唤物）如果不在快照里，就要真正移出战场；
+//     否则细胞数量会凭空多出、"打空了还判定存活"。
+//   · 快照时点已阵亡的单位会被重新拉回战场（复活），复活与否由该时点的 hp 决定。
 function cicadaRewind(f, s){
   if((f.sk.uses||0) >= s.depths.length) return false;      // 五次用尽，永久失效
   const back = s.depths[f.sk.uses];
   let snap=null;
   for(const h of (f.sk.hist||[])){ if(battleT - h.t >= back){ snap=h; } else break; }
   if(!snap) return false;                                   // 历史不够深，放不出来
-  for(const r of snap.list){
-    if(!fighters.includes(r.u)) continue;                   // 期间新生成的单位不回溯
-    r.u.x=r.x; r.u.y=r.y; r.u.shield=r.shield;
-    r.u.hp=Math.min(r.u.maxHp, r.hp);                       // 死者也会被拉回来 → 复活
-  }
+  rewindApply(f, snap.list, snap.t);
   f.sk.uses++; f.sk.flash=0.5; f.sk.t=s.cd;
   f.sk.hist=[];                                             // 回溯后历史作废，重新积累
   return true;
@@ -22,14 +25,23 @@ registerSkill('chronoCicada', {
   onWipe(f, s){ return cicadaRewind(f, s); },
   init:(s)=>s.cd,
   cd:(f,s)=>({t:f.sk.t, total:s.cd}),
-  // ---------- 2) 持续记录全场快照（位置/血量/护盾）----------
+  // ---------- 2) 持续记录全场快照（位置/血量/护盾/机制账本）----------
   // 放在 tickAlways 而不是 tick：他阵亡后也必须继续记录。否则快照停在他咽气那一刻，
   // 之后 onWipe 发动时会一路退回那个时间点（实测退了 8~12 秒，而规格只有 1~5 秒）。
+  //
+  // 快照格式是引擎级契约（见 engine.js 的 rewindApply）。机制用 snapshot 钩子把自己的
+  // 账本（如细胞的累计伤害/已用分裂次数/后代关系）附到每个单位的快照项里，
+  // 这样回溯时机制账本与细胞血量/数量能一起倒流到同一时间点。
   tickAlways(f, dt, s){
+    // 只记录"仍在本局"的单位；跨局残留的旧历史直接作废，避免把上一局的状态拉回来
+    if(f.sk.histSeq!==battleSeq){ f.sk.hist=[]; f.sk.histSeq=battleSeq; }
     if(!f.sk.hist) f.sk.hist=[];
-    f.sk.hist.push({ t:battleT, list:fighters.map(u=>({u, x:u.x, y:u.y, hp:u.hp, shield:u.shield})) });
-    const maxBack = s.depths[0];
-    while(f.sk.hist.length && battleT - f.sk.hist[0].t > maxBack + 0.5) f.sk.hist.shift();
+    f.sk.hist.push({ t:battleT, list:fighters.map(u=>{
+      const rec={ u, x:u.x, y:u.y, hp:u.hp, shield:u.shield, vx:u.vx, vy:u.vy };
+      if(u.mechDef && u.mechDef.snapshot) rec.m = u.mechDef.snapshot(u, u.mechP);
+      return rec;
+    }) });
+    trimHist(f.sk.hist, s.depths[0]);
   },
   badges:(s,L,T)=>[
     L('每秒+','+')+Math.round(s.growPerSec*100)+'% '+L('全属性','all stats/s'),

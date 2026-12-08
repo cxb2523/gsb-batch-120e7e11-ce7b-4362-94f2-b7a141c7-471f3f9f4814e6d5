@@ -37,7 +37,7 @@ function registerMap(m){ MAPS.push(m); }
 // 任何角色只要写 mechanic:'xxx' 就能用，完全不必改引擎。钩子见下方 hurt()/碰撞循环。
 function registerMechanic(name,def){ MECH[name]=def; }
 // 供机制文件调用：登记一个待生成单位（本帧碰撞循环结束后并入战场）
-function spawnUnit(u){ pendingSpawns.push(u); }
+function spawnUnit(u, src){ if(src) u.src=src; pendingSpawns.push(u); }
 
 /* =====================================================================
    3) 胜率存储  —— 只存 {场数, 胜数}，不存每一局，最省空间
@@ -281,6 +281,80 @@ $('#toggleraw').onclick = ()=>{ const t=$('#rawstats'); const show=t.style.displ
 /* =====================================================================
    5) 战斗引擎  —— 引擎层已按"队伍数组"设计，NvN 天然支持
    ===================================================================== */
+/* ---------- 时间回溯的通用契约（f.sk.hist 快照条目格式）----------
+   任何"整场回溯"技能（如春秋蝉）都按下面同一套字段记录整场快照、并按同一套流程恢复：
+
+     { t, list:[{ u, x, y, hp, shield, vx?, vy? }] }     ← 每帧一行、每个单位一项
+
+   · u           指向 Fighter 对象本身（身份不变，回溯只改它的状态）
+   · x/y/hp/...  该时间点的状态
+   · 记录者可以额外加字段（如机制快照 m），由机制的 fromSnapshot() 负责解读
+
+   恢复流程必须走 rewindApply()：它负责把"回溯后不该存在"的状态真正清出战场，
+   而不是简单跳过——跳过会让细胞数量凭空多出、分裂账本对不上。
+   「该不该存在」只看快照：快照里没有它 = 那一刻它还不存在，回溯就该让它消失
+   （分裂出的新细胞、快照之后才召唤的随从都属此类）。机制账本（如细胞菌落的累计伤害/
+   已用分裂次数/后代关系）通过 MECH 的 snapshot/fromSnapshot/onRemoved 三个可选钩子
+   一并倒流。                                                        */
+// 快照历史裁剪：只保留最近 maxAge 秒（按快照时间戳），防止长时间对局内存无界增长
+function trimHist(hist, maxAge){
+  while(hist.length && battleT - hist[0].t > maxAge + 0.5) hist.shift();
+}
+// 把状态应用到单位；快照里含 vx/vy 时一并恢复（位置倒流时速度方向也应对应那个时刻）
+// 注意：hp 严格按快照写回，不额外按 maxHp 截断——成长型单位的 maxHp 变化属于
+// "自身进程"，回溯的语义是恢复到该时点的实际血量（可能比现在的 maxHp 低，也可能更高）。
+function applySnapshotState(u, r){
+  u.x=r.x; u.y=r.y; u.hp=r.hp; u.shield=r.shield;
+  if(r.vx!==undefined){ u.vx=r.vx; u.vy=r.vy; }
+}
+/* 应用一次回溯。owner = 施放者（机制可据此做施放者例外）。
+   snapT = 该快照对应的 battleT（时间戳原样传给机制）。
+   语义：恢复到快照那一刻的「存在状态」——快照里有、且当时 hp>0 的单位回到战场（复活）；
+   快照里没有的单位（快照之后才生成）被真正清出战场。快照时点的血量/护盾/位置一并写回。
+   → 返回本次回溯后"在场上且存活"的快照单位数。 */
+let rewindSeq=0;
+function rewindApply(owner, list, snapT){
+  const token = ++rewindSeq;              // 本次回溯的唯一标识：机制同一次回溯只对账一次
+  const snapped=new Set(), entries=[];
+  for(const r of list){
+    const u=r.u;
+    if(!fighters.includes(u)) continue;     // 快照后已被清出场的对象（理论上不应出现于本局快照）
+    snapped.add(u); entries.push([u,r]);
+  }
+  // 1) 清场：快照里没有、现在却在场上的单位 → 抹掉（并让机制先做清理）
+  const removed=fighters.filter(u=>!snapped.has(u));
+  // 待并入的生成（本帧才登记、还没进 fighters）同样"快照时并不存在"→ 一并抹掉。
+  // 这类单位永远不在快照里，所以即使 removed 为空也必须清理。
+  const pending=[]; for(const u of pendingSpawns) pending.push(u); pendingSpawns.length=0;
+  if(removed.length || pending.length){
+    const dead=new Set(removed);
+    for(const u of removed){
+      if(u.mechDef && u.mechDef.onRemoved) u.mechDef.onRemoved(u, u.mechP);
+    }
+    fighters=fighters.filter(u=>!dead.has(u));
+    for(const u of pending){
+      if(u.mechDef && u.mechDef.onRemoved) u.mechDef.onRemoved(u, u.mechP);
+      dead.add(u);
+    }
+    for(const arr of [projectiles, swords, bullets]) if(arr){
+      for(const b of arr) if(b && b.src && dead.has(b.src)) b.dead=true;
+      // 原地清理，避免替换数组引用（可能还有帧内游标在读它）
+      let w=0; for(let i=0;i<arr.length;i++){ if(!arr[i].dead) arr[w++]=arr[i]; } arr.length=w;
+    }
+  }
+  // 2) 先把所有单位的状态写回快照（两遍处理：先统一改状态，再让机制按最终战力对账，
+  //    否则机制在别的细胞血量还没写回时对账，会按错误的总额截断）
+  let present=0;
+  for(const [u, r] of entries){
+    applySnapshotState(u, r);
+    if(r.hp>0) present++;
+  }
+  // 3) 机制把自己的账本倒流到同一时点
+  for(const [u, r] of entries){
+    if(u.mechDef && u.mechDef.fromSnapshot) u.mechDef.fromSnapshot(u, r, snapT, u.mechP, token);
+  }
+  return present;
+}
 const cv = $('#arena');
 let ctx = cv.getContext('2d');        // let 而非 const：截图时要临时指向离屏画布
 const screenCtx = ctx;                // 屏幕上那块画布的 context，截图完要还原回来
@@ -358,6 +432,8 @@ const THEME={
 };
 function pal(){ return THEME[curTheme]||THEME.dark; }
 let fighters=[], projectiles=[], swords=[], explosions=[], meteors=[], bullets=[], bolts=[];
+let battleSeq=0;            // 对局代号：跨局残留的回溯历史/机制状态据此作废（见 startBattle）
+let battleFrame=0;          // 帧序号：同一帧内的机制结算以此去重（如细胞分裂）
 let running=false, paused=false, lastT=0, animId=null, battleT=0, speedMul=1, headless=false;
 let controlMode=false, pvpMode=false, keyState={}, players={1:null,2:null};   // 操控/本地PvP
 /* ---------- 录制模式：出片用（隐藏UI、放大名字、飘伤害、开场标题卡）---------- */
@@ -427,6 +503,7 @@ class Fighter{
 
 function startBattle(){
   fighters=[]; projectiles=[]; swords=[]; explosions=[]; meteors=[]; bullets=[]; bolts=[]; pendingSpawns=[]; battleT=0;
+  battleSeq++; battleFrame=0;    // 新对局：旧局残留的回溯历史/机制账本据此作废
   const spawn=(ids, side, x)=>{ ids.forEach((id,i)=>{
     const c=ROSTER.find(cc=>cc.id===id), yy=H*(i+1)/(ids.length+1);
     fighters.push(new Fighter(c, side, x, yy)); }); };
@@ -467,6 +544,7 @@ function runHeadlessMatch(idL, idR, ts){
     fighters.push(new Fighter(cL,'L',W*0.22,yy));
     fighters.push(new Fighter(cR,'R',W*0.78,yy)); }
   projectiles=[]; swords=[]; explosions=[]; meteors=[]; bullets=[]; bolts=[]; pendingSpawns=[]; battleT=0; headless=true;
+  battleSeq++; battleFrame=0;    // 与 startBattle 同理：无头对局也是新的一局
   const maxSteps=Math.ceil(MATCH_MAX/0.016)+5;
   let winner='draw';
   for(let s=0;s<maxSteps;s++){
@@ -540,7 +618,7 @@ function rollDmg(base, atk){
 }
 // 统一掉血入口：先扣护盾，破盾后才扣血。所有伤害都走这里
 function hurt(f, amt){
-  if(amt<=0) return;
+  if(amt<=0 || !f || f.hp<=0) return;      // 已阵亡单位不再吃伤害：否则 DoT/危险区会持续污染机制账本（分裂计数等）
   // 机制钩子：受伤时机制可自行处理（如细胞分裂——不掉血而是分裂）。返回 true = 已接管，不走常规掉血
   if(f.mechDef && f.mechDef.onHurt && f.mechDef.onHurt(f, amt, f.mechP)) return;
   if(f.markT>0) amt *= f.markMul;                          // 苏铭·魔印：受到伤害放大
@@ -579,6 +657,9 @@ function hitSingle(f, base, atk){
 
 function update(dt){
   if(introT>0){ introT-=dt; return; }        // 开场标题卡期间冻结战斗
+  // 时间基准在帧首推进：本帧的快照/冷却/成长都按"现在"记账，
+  // 帧末发生的回溯才能把时间轴正确对齐（快照 t 与恢复时的 battleT 不差一帧）。
+  battleT+=dt; battleFrame++;
   for(const fl of floaters){ fl.t-=dt; fl.y-=26*dt; }
   floaters=floaters.filter(fl=>fl.t>0);
   // --- 冷却计时 ---
@@ -655,7 +736,9 @@ function update(dt){
   // 机制在碰撞循环里登记的新单位，此刻统一并入战场（避免边遍历边改 fighters）
   if(pendingSpawns.length){ for(const u of pendingSpawns) fighters.push(u); pendingSpawns=[]; }
   // --- 技能（石化时无法施放）---
-  for(const f of fighters){ if(f.alive() && f.stunT<=0) tickSkill(f, dt); }
+  // 注意：整场回溯会在 tickSkill 里清出单位并重建 fighters 数组，所以每轮都要
+  // 确认该单位仍在场上；否则"已被时间抹掉的细胞"会在本帧继续行动（发子弹/出手）。
+  for(const f of fighters){ if(f.alive() && f.stunT<=0 && fighters.includes(f)) tickSkill(f, dt); }
   // 少数机制在持有者阵亡后仍需每帧运行（春秋蝉要持续记录全场快照，
   // 否则他一死快照就停更，回溯深度会变成"退回我死的那一刻"而不是规定的 n 秒）
   for(const f of fighters){
@@ -672,6 +755,13 @@ function update(dt){
   updateExplosions(dt);
   // --- 陨石 ---
   updateMeteors(dt);
+  // --- 机制帧末结算：本帧内累计的待办（如细胞分裂）统一在这里落地。
+  //     放在碰撞/技能之后再统一并入 fighters，保证同一帧里"谁受伤→分裂了几次"
+  //     只结算一次，不会因为遍历顺序不同而重复分裂或凭空多出细胞。 ---
+  for(const u of fighters){
+    if(u.mechDef && u.mechDef.tickFrame && u.alive()) u.mechDef.tickFrame(u, u.mechP);
+  }
+  if(pendingSpawns.length){ for(const u of pendingSpawns) fighters.push(u); pendingSpawns=[]; }
   // --- 逆天改命：必须在结算之前，否则同帧就被判负了 ---
   for(const f of fighters){
     if(f.hp<=0 && f.c.revive && !f.revived){
@@ -679,8 +769,7 @@ function update(dt){
       f.dodgeT=Math.max(f.dodgeT,0.8);            // 复活瞬间短暂闪避
     }
   }
-  // --- 胜负判定 ---
-  battleT+=dt;
+  // --- 胜负判定（battleT 已在帧首推进）---
   if(!headless) checkEnd();   // 测试台自行判定，不走正式结算/不记录STATS
 }
 

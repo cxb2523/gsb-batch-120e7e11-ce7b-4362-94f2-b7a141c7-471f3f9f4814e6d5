@@ -206,6 +206,39 @@ registerMap({ id:'x', name:'名字', nameEn:'Name', w:400, h:600,
 - Circle-circle collision (no physics engine needed — balls are circles).
 - Deterministic-enough simulation; the headless test loop reuses the exact game update code, so the balance lab matches real play.
 
+### Time-rewind ↔ mechanics contract / 回溯与机制的通用契约
+
+A "rewind the whole field" skill (Fang Yuan's Spring Autumn Cicada) records one
+snapshot per frame in `f.sk.hist`:
+
+```js
+{ t, list: [ { u, x, y, hp, shield, vx, vy, m? } ] }
+```
+
+and restores through one engine entry, `rewindApply()`, so mechanics never have
+to special-case the rewind. `m` is an optional per-mechanic payload supplied by
+the mechanic's `snapshot(f, p)` hook and read back by `fromSnapshot()`. Restore
+semantics: units absent from the snapshot (a cell born after that instant, a
+summon) are **removed** from the field; snapped units have position/HP/shield
+written back exactly, so a unit dead at that instant stays dead and one alive
+then is revived. `MECH` hooks `snapshot` / `fromSnapshot` / `onRemoved` carry
+mechanic ledgers (e.g. a colony's cumulative damage, splits used, lineage) back
+to the same instant. History is trimmed by timestamp (`trimHist`) so memory
+stays bounded regardless of match length.
+
+A headless harness lives in `tools/headless/` (Node ≥ 18, no npm installs): it
+shims `document`/canvas, loads the *real* `engine.js` + content files via `vm`,
+and drives `update(dt)` directly. Useful scripts:
+
+```bash
+node tools/headless/smoke.js                 # load sanity
+node tools/headless/lag.js 2                 # per-rewind cell HP/count/splits consistency
+node tools/headless/sweep.js 1               # all pairs × 8 maps: errors, timeouts, invariants
+node tools/headless/bench.js 5               # per-match timing (compare against a pre-change worktree)
+node tools/headless/perf.js 240              # long-run throughput + history/memory bounds
+node tools/headless/trace.js 2               # per-rewind trace for one pairing
+```
+
 ---
 
 *A hobby project. Characters and settings belong to their respective authors; skills here are heavily simplified, non-canonical interpretations for a toy game.*
