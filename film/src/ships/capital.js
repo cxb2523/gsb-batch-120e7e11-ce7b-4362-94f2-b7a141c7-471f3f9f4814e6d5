@@ -206,11 +206,15 @@ export function buildCapital() {
     return m;
   });
   function arcsAt(tau, charge) {
+    // The arc pattern is seeded from the 24 Hz clock frame, so every update inside the same frame
+    // (including the several shutter samples of a quality render) builds the same geometry once and
+    // reuses it. Replaced geometries are disposed, so long scrubbing sessions cannot grow GPU memory.
     const frame = Math.floor(tau * 24);
     arcs.forEach((arc, i) => {
       const a = rng(frame * 31 + i * 7919 + 5);
       arc.visible = charge > 0.15 && a() < charge;
       if (!arc.visible) return;
+      if (arc.userData.frame === frame) return;
       const x = -90 + a() * 86;
       const pts = [];
       for (let k = 0; k <= 7; k++) {
@@ -219,6 +223,7 @@ export function buildCapital() {
       }
       arc.geometry.dispose();
       arc.geometry = paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), 28, 0.07 + a() * 0.09, 4), 1);
+      arc.userData.frame = frame;
     });
   }
 

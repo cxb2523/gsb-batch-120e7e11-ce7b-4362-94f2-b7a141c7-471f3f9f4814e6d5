@@ -322,7 +322,9 @@ export function makeEffects(fx, shared, capital) {
   const muzzleLamp = new THREE.PointLight(new THREE.Color(0.4, 0.62, 1.0), 0, 0, 2);
   muzzleLamp.position.copy(capital.world(4));
 
+  let lastTau = 0;
   function update(tau) {
+    lastTau = tau;
     const f = (tau - T_FIRE) / (T_HIT - T_FIRE);
     trail.uHead.value = clamp01(f);
     trail.uFade.value = f <= 0 ? 0 : f < 1 ? 1 : Math.exp(-(tau - T_HIT) * 0.28);
@@ -348,7 +350,22 @@ export function makeEffects(fx, shared, capital) {
     muzzleLamp.intensity = tau < T_FIRE ? c * c * 1400 : 9000 * Math.exp(-(tau - T_FIRE) * 3);
   }
 
-  return { update, tracers, broadside, muzzleLamp };
+  function inspect() {
+    return {
+      tau: +lastTau.toFixed(3),
+      slugHeadVisible: head.visible,
+      trailHead: +trail.uHead.value.toFixed(4),
+      trailFade: +trail.uFade.value.toFixed(4),
+      muzzleVisible: muzzle.visible,
+      impactVisible: impact.visible,
+      finaleVisible: finale.visible,
+      deathVisible: death.visible,
+      chargeVisible: charge.visible,
+      muzzleLampIntensity: +muzzleLamp.intensity.toFixed(1),
+    };
+  }
+
+  return { update, tracers, broadside, muzzleLamp, inspect };
 }
 
 // salvos between the two fleets: twin guns firing short bursts, a few heavy batteries among many light ones

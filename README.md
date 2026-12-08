@@ -22,8 +22,7 @@ python -m http.server 8000 -d film
 ```
 
 Open http://localhost:8000/ and the film starts playing on its own. **Play** or Space pauses it, the bar
-scrubs, and the shot buttons jump. The live view is 1280 wide with one sample per frame, then sharpens when
-you pause. On a laptop RTX 5070 it plays at about 35 frames per second, and slower GPUs will be choppier.
+scrubs, and the shot buttons jump. Every interactive frame — playback, pause, scrub and shot jump — is the same deterministic one-sample frame at the requested film time (the same frame `window.film.renderFrame(i, { samples: 1 })` captures), so any route to a time yields the same picture and pause/scrub redraws stay fast. A heavier multi-sample pause sharpen can be opted into with `?settleSamples=16`. On a laptop RTX 5070 it plays at about 35 frames per second, and slower GPUs will be choppier.
 The finished film on the releases page is the full-quality render.
 
 ## Render the film yourself

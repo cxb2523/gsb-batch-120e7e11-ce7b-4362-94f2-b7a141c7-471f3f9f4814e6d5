@@ -126,8 +126,10 @@ function breaking(T, pal) {
   const base = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), T.yaw), spin = new THREE.Quaternion();
   const drift = [V(-3.4, -1.3, 0.7), V(4.6, 1.7, -0.9)];
   const axes = [V(0.5, 0.2, 1).normalize(), V(-0.3, 0.4, -1).normalize()];
+  let lastAge = -1;
   function update(tau) {
     const age = tau - KILL_AT, dead = age >= 0, t = Math.max(0, age);
+    lastAge = age;
     for (const p of halves) {
       p.outer.visible = p.side === 0 || dead;
       p.ragged.visible = dead;
@@ -142,7 +144,10 @@ function breaking(T, pal) {
       });
     }
   }
-  return { group, update, count: halves[0].count };
+  function inspect() {
+    return { age: +lastAge.toFixed(3), dead: lastAge >= 0, halvesVisible: halves.map((p) => p.outer.visible), raggedVisible: halves.map((p) => p.ragged.visible) };
+  }
+  return { group, update, inspect, count: halves[0].count };
 }
 
 // a one-seat fighter; `fine` adds the close-up fittings used on the hero
@@ -314,5 +319,13 @@ export function buildFleet() {
     }
   }
 
-  return { group, update, count };
+  function inspect() {
+    return {
+      doomed: doomed.inspect(),
+      caughtBits: caught.userData.bits.map((b) => b.m.visible),
+      fighters: wings.map((w) => w.mesh.count),
+    };
+  }
+
+  return { group, update, inspect, count };
 }

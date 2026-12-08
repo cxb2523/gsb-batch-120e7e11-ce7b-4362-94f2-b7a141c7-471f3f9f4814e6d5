@@ -88,5 +88,5 @@ export function makeWorld(renderer, { shadowSize = 4096, shared: pass } = {}) {
     sun.shadow.normalBias = texel * 1.6;
   }
 
-  return { scene, volumes, fx, update, prepare, focus, capital, fire, count: flagship.count + capital.count + debris.count + fleet.count };
+  return { scene, volumes, fx, update, prepare, focus, capital, fire, flagship, fleet, effects, count: flagship.count + capital.count + debris.count + fleet.count };
 }

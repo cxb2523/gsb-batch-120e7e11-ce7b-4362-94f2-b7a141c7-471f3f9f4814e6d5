@@ -517,7 +517,9 @@ export function buildFlagship(T_HIT = 10) {
   const count = a.userData.count + f.userData.count;
 
   const q = new THREE.Quaternion();
+  let lastTau = 0;
   function update(tau) {
+    lastTau = tau;
     const t = Math.max(0, tau - T_HIT);
     aftS.object.position.copy(aftS.pivot).add(V(-3.5, 0.5, 0.8).multiplyScalar(t));
     aftS.object.rotation.set(0.02 * t, 0, 0.04 * t);
@@ -532,5 +534,17 @@ export function buildFlagship(T_HIT = 10) {
       if (p.ragged) p.ragged.visible = age > 0;      // torn metal exists only once the hull has torn
     }
   }
-  return { group, update, count, guns: GUNS.slice() };
+  // read-only snapshot for the consistency harness: every value is a pure function of the last tau
+  function inspect() {
+    return {
+      tau: lastTau,
+      hit: lastTau >= T_HIT,
+      aftTorn: aftS.torn.visible,
+      foreTorn: foreS.torn.visible,
+      aftPos: aftS.object.position.toArray(),
+      forePos: foreS.object.position.toArray(),
+      mid: mid.map((p) => ({ visible: p.object.visible, ragged: p.ragged ? p.ragged.visible : null, block: !!p.block })),
+    };
+  }
+  return { group, update, inspect, count, guns: GUNS.slice() };
 }
