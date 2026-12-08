@@ -84,7 +84,7 @@ function newGame(player) {
     rel: new Int8Array(NC * NC), wars: new Map(), allies: new Set(), truces: new Map(), orders: [], log: [], lastInc: 0,
     marches: [], mid: 1, dp: 1, phase: 0, lostCap: new Uint8Array(NC), slot: UI.slot
   };
-  G = g; lastDemand.clear();
+  G = g; lastDemand.clear(); pendingEvents = [];
   for (let i = 0; i < NP; i++) { g.owner[i] = P[i].home; g.pop[i] = P[i].pop0; g.stab[i] = 100; }
   const nbC = neighbourCountries();
   for (let a = 0; a < NC; a++) for (let b = a + 1; b < NC; b++) {
@@ -399,11 +399,13 @@ function startMarch(from, dest, n, path, free) {
   G.orders.push(ord);
 }
 function updateMarches() {
-  const pl = G.player, keep = [];
+  const pl = G.player, keep = [], claimed = new Map();   // claimed: troops of a province already spoken for by an earlier march, so two marches cannot claim the same soldiers
   if (pl >= 0 && G.alive[pl]) for (const m of G.marches) {
     if (!m.sent) { keep.push(m); continue; }
     if (G.owner[m.next] === pl) {
-      m.at = m.next; m.n = Math.min(m.n, G.army[m.at]);
+      m.at = m.next;
+      m.n = Math.min(m.n, Math.max(0, G.army[m.at] - (claimed.get(m.at) || 0)));
+      claimed.set(m.at, (claimed.get(m.at) || 0) + m.n);
       if (m.n <= 0) continue;
       if (m.at === m.dest) { note(`Your army of ${fmt(m.n)} reached <b>${esc(P[m.dest].name)}</b>.`, 'me'); continue; }
       keep.push(m);
@@ -571,20 +573,23 @@ function aiTurn(c, own, movesOnly) {
 // ============================================================ turn
 function endTurn() {
   if (UI.busy || !G || UI.picking) return;
-  const g = G, twoPhase = g.alive[g.player] && !g.over && enemiesOf(g.player).length > 0;
-  UI.move = null; UI.pickFrom = -1; UI.pickNaval = -1; cv.classList.remove('aim');
-  if (g.phase !== 1) {
-    pendingEvents = []; tally = { won: 0, lost: 0 };
-    resolveMoves();   // your armies move and fight
-    if (twoPhase) {   // at war the enemy now waits: do what you like, then press End turn to let it answer
-      g.phase = 1; updateMarches(); mapDirty = true; save(); refresh();
-      toast('Your moves are carried out. Now the enemy moves when you press End turn. Recruit, build or talk first.');
-      if (tally.won || tally.lost) toast(`${tally.won ? tally.won + (tally.won > 1 ? ' provinces' : ' province') + ' captured' : ''}${tally.won && tally.lost ? ', ' : ''}${tally.lost ? tally.lost + (tally.lost > 1 ? ' provinces' : ' province') + ' lost' : ''}.`);
-      return;
-    }
-  } else { pendingEvents = []; tally = { won: 0, lost: 0 }; }
-  UI.busy = true; g.phase = 0;
-  enemyMoves(g);
+  UI.busy = true;   // hold the lock for the whole turn chain: a second End turn landing anywhere inside settlement (a queued click, the auto timer, a save hook) must be dropped, or orders would settle twice
+  try {
+    const g = G, twoPhase = g.alive[g.player] && !g.over && enemiesOf(g.player).length > 0;
+    UI.move = null; UI.pickFrom = -1; UI.pickNaval = -1; cv.classList.remove('aim');
+    if (g.phase !== 1) {
+      pendingEvents = []; tally = { won: 0, lost: 0 };
+      resolveMoves();   // your armies move and fight
+      if (twoPhase) {   // at war the enemy now waits: do what you like, then press End turn to let it answer
+        g.phase = 1; updateMarches(); mapDirty = true; save(); refresh();
+        toast('Your moves are carried out. Now the enemy moves when you press End turn. Recruit, build or talk first.');
+        if (tally.won || tally.lost) toast(`${tally.won ? tally.won + (tally.won > 1 ? ' provinces' : ' province') + ' captured' : ''}${tally.won && tally.lost ? ', ' : ''}${tally.lost ? tally.lost + (tally.lost > 1 ? ' provinces' : ' province') + ' lost' : ''}.`);
+        return;
+      }
+    } else { pendingEvents = []; tally = { won: 0, lost: 0 }; }
+    g.phase = 0;
+    enemyMoves(g);
+  } finally { UI.busy = false; }
 }
 function enemyMoves(g) {
   if (G !== g) return;   // the game was replaced meanwhile
@@ -618,7 +623,6 @@ function enemyMoves(g) {
   if (UI.sel >= 0 && g.player >= 0 && !g.alive[g.player]) UI.sel = -1;
   planMarches();
   mapDirty = true; save();
-  UI.busy = false;
   refresh();
   if (g.over && !g.spectate) return showEnd();
   if (tally.won || tally.lost) toast(`Turn ${g.turn - 1}: ${tally.won ? tally.won + (tally.won > 1 ? ' provinces' : ' province') + ' captured' : ''}${tally.won && tally.lost ? ', ' : ''}${tally.lost ? tally.lost + (tally.lost > 1 ? ' provinces' : ' province') + ' lost' : ''}.`);
@@ -666,14 +670,20 @@ function save() { if (G && G.slot >= 0) saveTo(G.slot); }
 const slotText = s => { const v = readSlot(s); return v ? `${CN[v.player].name}, turn ${v.turn}` : 'empty'; };
 function serialize() {
   const g = G;
+  // every number is written at full precision: reading a save back must restore the exact state that was written
   return { v: 2, np: NP, nc: NC, slot: g.slot, turn: g.turn, player: g.player, mp: g.mp, over: g.over, won: g.won, spectate: !!g.spectate,
     owner: Array.from(g.owner), army: Array.from(g.army), fleet: Array.from(g.fleet), pendF: Array.from(g.pendF), dev: Array.from(g.dev), devT: Array.from(g.devT), stab: Array.from(g.stab),
-    pop: Array.from(g.pop, v => +v.toFixed(4)), pend: Array.from(g.pend), recd: Array.from(g.recd), gold: Array.from(g.gold, v => +v.toFixed(2)), alive: Array.from(g.alive), cap: Array.from(g.cap),
-    aggr: Array.from(g.aggr, v => +v.toFixed(3)), prov0: Array.from(g.prov0), rel: Array.from(g.rel), wars: [...g.wars], allies: [...g.allies], truces: [...g.truces], orders: g.orders, log: g.log.slice(-40), marches: g.marches, mid: g.mid, dp: g.dp, phase: g.phase, lostCap: Array.from(g.lostCap) };
+    pop: Array.from(g.pop), pend: Array.from(g.pend), recd: Array.from(g.recd), gold: Array.from(g.gold), alive: Array.from(g.alive), cap: Array.from(g.cap),
+    aggr: Array.from(g.aggr), prov0: Array.from(g.prov0), rel: Array.from(g.rel), wars: [...g.wars], allies: [...g.allies], truces: [...g.truces],
+    orders: g.orders.map(o => ({ ...o })), log: g.log.slice(), marches: g.marches.map(m => ({ ...m, path: m.path && m.path.slice() })), mid: g.mid, dp: g.dp, phase: g.phase, lostCap: Array.from(g.lostCap),
+    seed: seed >>> 0, lastDemand: [...lastDemand], events: pendingEvents.map(e => ({ ...e })) };
 }
 function restore(s, slot) {
   if (!s || s.v !== 2 || s.np !== NP || s.nc !== NC) return false;
   lastDemand.clear();
+  if (s.lastDemand) for (const [k, v] of s.lastDemand) lastDemand.set(k, v);
+  pendingEvents = s.events || [];
+  if (s.seed != null) seed = s.seed >>> 0;   // the random stream continues exactly where the save was made
   G = { turn: s.turn, player: s.player, mp: s.mp, over: s.over, won: s.won, spectate: s.spectate, slot: slot != null ? slot : (s.slot >= 0 ? s.slot : 0),
     owner: Int16Array.from(s.owner), army: Int32Array.from(s.army), fleet: s.fleet ? Int16Array.from(s.fleet) : new Int16Array(NP), pendF: s.pendF ? Int16Array.from(s.pendF) : new Int16Array(NP), dev: Uint8Array.from(s.dev), devT: s.devT ? Uint8Array.from(s.devT) : new Uint8Array(NP), stab: Uint8Array.from(s.stab),
     pop: Float32Array.from(s.pop), pend: Int32Array.from(s.pend), recd: Int32Array.from(s.recd), gold: Float64Array.from(s.gold), alive: Uint8Array.from(s.alive), cap: Int16Array.from(s.cap),
@@ -1188,7 +1198,8 @@ function openDiplomacy() {
   const pl = G.player, nb = new Set(); for (let i = 0; i < NP; i++) if (G.owner[i] === pl) for (const j of P[i].nb) if (G.owner[j] !== pl) nb.add(G.owner[j]);
   const rows = []; for (let c = 0; c < NC; c++) if (c !== pl && G.alive[c]) rows.push(c);
   const rank = c => (atWar(c, pl) ? 0 : allied(c, pl) ? 1 : nb.has(c) ? 2 : 3);
-  rows.sort((a, b) => rank(a) - rank(b) || armyOf(b) - armyOf(a));
+  const armySort = c => armyKnown(c) ? armyOf(c) : -1;   // hidden armies must not even sort the list: their order would leak the numbers
+  rows.sort((a, b) => rank(a) - rank(b) || armySort(b) - armySort(a) || countOf(b) - countOf(a) || CN[a].name.localeCompare(CN[b].name));
   let h = `<p>Click a nation to see it on the map and act. Neighbours and nations at war with you come first.</p><div class="tblwrap"><table><tr><th>Nation</th><th>Status</th><th class="r">Relations</th><th class="r">Army</th><th class="r">Provinces</th></tr>`;
   for (const c of rows) h += `<tr class="click" data-c="${c}"><td><span class="chip" style="display:inline-block;height:12px;width:10px;vertical-align:-1px;margin-right:6px;background:${CN[c].color}"></span>${cname(c)}${nb.has(c) ? ' <span style="color:var(--dim)">· neighbour</span>' : ''}</td><td>${statusOf(c)}</td><td class="r num">${relOf(c, pl) > 0 ? '+' : ''}${relOf(c, pl)}</td><td class="r num">${armyTxt(c)}</td><td class="r num">${countOf(c)}</td></tr>`;
   modal('Diplomacy', h + '</table></div>');
