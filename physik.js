@@ -252,7 +252,9 @@ export function erzeugeFahrzeug(R, world, bauplan, opts = {}) {
       if (def.rad && !nurRaeder) {
         const md = R.ColliderDesc.ball(0.1).setTranslation(...lokal).setMass(teilMasse(p))
           .setCollisionGroups(0).setSolverGroups(0);
-        veh.colliderSet.add(world.createCollider(md, rb).handle);
+        const kugel = world.createCollider(md, rb);
+        veh.colliderSet.add(kugel.handle);
+        veh.colliderVon.set(i, kugel);
         continue;
       }
 
@@ -591,6 +593,8 @@ export function entferneFahrzeug(world, veh) {
     world.removeRigidBody(b.rb);
   }
   veh.bodies = [];
+  for (let i = druckwellen.length - 1; i >= 0; i--) if (druckwellen[i].quelle === veh) druckwellen.splice(i, 1);
+  for (let i = geschosse.length - 1; i >= 0; i--) if (geschosse[i].von === veh) geschosse.splice(i, 1);
 }
 
 export function punktGeschw(rb, p) {
@@ -984,6 +988,11 @@ function loeseTeil(veh, n) {
   veh.ana.bodies.push({ parts: [n], masse: teilMasse(part), ursprung: mitte });
   veh.abgeloest.add(n);
   veh.neuGetrennt.push({ teil: n, index: body.index, von: bi });
+  if (alt.teile) {
+    wasserKoerper(veh, alt);
+    wasserKoerper(veh, body);
+    body.nass = 0;
+  }
   return body.index;
 }
 
@@ -1003,11 +1012,19 @@ function loeseRad(veh, n) {
     alt.vc.setWheelEngineForce(rec.w, 0);
     alt.vc.setWheelBrake(rec.w, 0);
     alt.vc.setWheelSuspensionStiffness(rec.w, 0);
+    alt.vc.setWheelSuspensionCompression(rec.w, 0);
+    alt.vc.setWheelSuspensionRelaxation(rec.w, 0);
     alt.vc.setWheelMaxSuspensionForce(rec.w, 0);
     alt.vc.setWheelFrictionSlip(rec.w, 0);
     alt.vc.setWheelSideFrictionStiffness(rec.w, 0);
   }
   if (rec) alt.raeder.splice(alt.raeder.indexOf(rec), 1);
+
+  const kugel = veh.colliderVon.get(n);
+  if (kugel) {
+    veh.colliderSet.delete(kugel.handle);
+    world.removeCollider(kugel, true);
+  }
 
   const desc = veh.kin ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic();
   desc.setTranslation(...pos).setRotation(rot).setCanSleep(false);
@@ -1028,6 +1045,11 @@ function loeseRad(veh, n) {
   veh.ana.bodies.push({ parts: [n], masse: teilMasse(part), ursprung: mitte });
   veh.abgeloest.add(n);
   veh.neuGetrennt.push({ teil: n, index: body.index, von: bi });
+  if (alt.teile) {
+    wasserKoerper(veh, alt);
+    wasserKoerper(veh, body);
+    body.nass = 0;
+  }
   return body.index;
 }
 
@@ -1685,16 +1707,17 @@ const WASSER_DICHTE = 1000;
 const AUFTRIEB_ZELLE = WASSER_DICHTE * 9.81 * ZELLE ** 3 * 1.8;
 const AUFTRIEB_BLOCK = AUFTRIEB_ZELLE * 0.2;
 
-function berechneLuft(parts, ana) {
+function luftScan(parts, filter = null) {
   const solide = new Map();
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
   const key = (x, y, z) => x + "," + y + "," + z;
   parts.forEach((p, i) => {
+    if (filter && !filter(i)) return;
     solide.set(key(p.x, p.y, p.z), i);
     for (const [a, v] of [[0, p.x], [1, p.y], [2, p.z]]) { mn[a] = Math.min(mn[a], v); mx[a] = Math.max(mx[a], v); }
   });
-  const aus = ana.bodies.map(() => []);
-  if (!parts.length) return aus;
+  const zellen = [];
+  if (!solide.size) return zellen;
   let anzahl = 0;
   for (let x = mn[0]; x <= mx[0]; x++) {
     for (let z = mn[2]; z <= mx[2]; z++) {
@@ -1717,24 +1740,42 @@ function berechneLuft(parts, ana) {
           if (!gefunden) { zu = false; break; }
         }
         if (!zu) continue;
-        const bi = ana.bodyOf[boden];
-        aus[bi].push(sub(zellMitte({ x, y, z }), ana.bodies[bi].ursprung));
-        if (++anzahl > 6000) return aus;
+        zellen.push({ x, y, z, boden });
+        if (++anzahl > 6000) return zellen;
       }
     }
   }
+  return zellen;
+}
+
+function berechneLuft(parts, ana) {
+  const aus = ana.bodies.map(() => []);
+  for (const z of luftScan(parts)) {
+    const bi = ana.bodyOf[z.boden];
+    aus[bi].push(sub(zellMitte(z), ana.bodies[bi].ursprung));
+  }
   return aus;
+}
+
+// setzt die auftriebs-stuetzpunkte eines koerpers aus seinen aktuellen teilen neu
+function wasserKoerper(veh, b, luft = null) {
+  const parts = veh.plan.parts;
+  const alle = b.parts.map(i => sub(zellMitte(parts[i]), b.ursprung));
+  b.teileGewicht = Math.max(1, Math.ceil(alle.length / 500));
+  b.teile = b.teileGewicht > 1 ? alle.filter((_, k) => k % b.teileGewicht === 0) : alle;
+  if (luft) b.luft = luft;
+  else {
+    const eigene = new Set(b.parts);
+    b.luft = luftScan(parts, i => eigene.has(i)).map(z => sub(zellMitte(z), b.ursprung));
+  }
+  b.umfang = 0.6;
+  for (const l of [...b.luft, ...b.teile]) b.umfang = Math.max(b.umfang, Math.hypot(l[0], l[1], l[2]) + 0.4);
 }
 
 function wasserVorbereiten(veh) {
   const luft = berechneLuft(veh.plan.parts, veh.ana);
   for (const b of veh.bodies) {
-    b.luft = luft[b.index] || [];
-    const alle = b.parts.map(i => sub(zellMitte(veh.plan.parts[i]), b.ursprung));
-    b.teileGewicht = Math.max(1, Math.ceil(alle.length / 500));
-    b.teile = b.teileGewicht > 1 ? alle.filter((_, k) => k % b.teileGewicht === 0) : alle;
-    b.umfang = 0.6;
-    for (const l of [...b.luft, ...b.teile]) b.umfang = Math.max(b.umfang, Math.hypot(l[0], l[1], l[2]) + 0.4);
+    wasserKoerper(veh, b, luft[b.index] || []);
     b.nass = 0;
   }
 }
