@@ -33,7 +33,9 @@ mapper.systems.health = async function( dt ) {
 		// Kill defeated enemies immediately, but only queue the player's game
 		// over flow once so repeated frames do not stack multiple waits/scenes.
 		if ( entityId !== mapper.player ) {
-			b8.ECS.removeEntity( entityId );
+			// Drop the linked map object as well so a defeated enemy does not
+			// respawn when the floor is reloaded by a portal.
+			mapper.helpers.destroyEntity( entityId, 'death' );
 			continue;
 		}
 

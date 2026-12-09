@@ -1,9 +1,23 @@
+/**
+ * Push and pull systems.
+ *
+ * Both operations keep three things in sync: the live entity location, the
+ * serialized map object (so a map reload respawns the prop where the player
+ * last left it), and the pressure plates whose occupancy changed this step.
+ */
+
 mapper.systems.tryPushing = ( col, row, dx, dy ) => {
 
 	const hitX = col + dx;
 	const hitY = row + dy;
 
-	for ( const id of b8.ECS.entitiesAt( hitX, hitY ) ) {
+	// Copy the occupant list before moving anything. setLoc splices the live
+	// grid cell mid-iteration, which otherwise skips or repeats neighbours.
+	const occupants = [ ...b8.ECS.entitiesAt( hitX, hitY ) ];
+
+	// Walk occupants in spawn order so the same object always resolves first
+	// when several share a cell.
+	for ( const id of occupants ) {
 
 		// If not a solid object, or pushable, skip.
 		if ( !b8.ECS.hasComponent( id, 'Solid' ) ) continue;
@@ -18,8 +32,11 @@ mapper.systems.tryPushing = ( col, row, dx, dy ) => {
 			b8.ECS.entitiesAt( newCol, newRow ).some( e => b8.ECS.hasComponent( e, 'Solid' ) );
 
 		if ( !blocked ) {
-			// move the pushable thing.
-			b8.ECS.setLoc( id, newCol, newRow );
+			// Move the pushable thing and persist its new cell.
+			mapper.helpers.moveEntity( id, newCol, newRow );
+
+			// Release/trigger plates for both cells before the next frame.
+			mapper.systems.pressurePlate();
 
 			b8.Sfx.play( 'fx/action/drag' );
 
@@ -35,13 +52,15 @@ mapper.systems.tryPushing = ( col, row, dx, dy ) => {
 };
 
 
-
 mapper.systems.tryPulling = ( col, row, dx, dy, playerId ) => {
 
 	const hitCol = col + dx;
 	const hitRow = row + dy;
 
-	for ( const id of b8.ECS.entitiesAt( hitCol, hitRow ) ) {
+	// Snapshot occupants for deterministic ordering while entities move.
+	const occupants = [ ...b8.ECS.entitiesAt( hitCol, hitRow ) ];
+
+	for ( const id of occupants ) {
 
 		if ( !b8.ECS.hasComponent( id, 'Solid' ) ) continue;
 		if ( !b8.ECS.hasComponent( id, 'Pushable' ) ) continue; // now covers pull
@@ -53,9 +72,12 @@ mapper.systems.tryPulling = ( col, row, dx, dy, playerId ) => {
 			return false;
 		}
 
-		// Move target into player's tile, move player back
-		b8.ECS.setLoc( id, col, row );
-		b8.ECS.setLoc( playerId, backCol, backRow );
+		// Move target into player's tile, move player back. Both cells persist
+		// through the same helper so map reloads stay in sync.
+		mapper.helpers.moveEntity( id, col, row );
+		mapper.helpers.moveEntity( playerId, backCol, backRow );
+
+		mapper.systems.pressurePlate();
 
 		mapper.setPlayerWalkAnimation( playerId, dx, dy );
 

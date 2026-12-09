@@ -58,22 +58,33 @@ mapper.sceneGame = {
 		// Move player.
 		if ( dx !== 0 || dy !== 0 ) {
 
-			let newCol = loc.col + dx;
-			let newRow = loc.row + dy;
+			const newCol = loc.col + dx;
+			const newRow = loc.row + dy;
 
 			mapper.setPlayerWalkAnimation( mapper.player, dx, dy );
 
+			// A portal handler inside doCollision may switch maps and move the
+			// player. Record both so the move write below does not undo it.
+			mapper.isPortalPending = false;
+			const beforeMap = mapper.currentMapId;
+
 			// Now check for regular collision (walls etc).
-			if (
+			const blocked = (
 				!mapper.collision.isWalkable( newCol, newRow ) ||
 				mapper.doCollision( loc.col, loc.row, newCol, newRow, dx, dy )
-			) {
-				newCol = loc.col;
-				newRow = loc.row;
-			}
+			);
 
 			b8.ECS.setComponent( mapper.player, 'Direction', { dx, dy } );
-			b8.ECS.setLoc( mapper.player, newCol, newRow );
+
+			// A portal already placed the player; keep that destination.
+			if ( mapper.isPortalPending || mapper.currentMapId !== beforeMap ) return;
+
+			// Otherwise apply the normal move result.
+			b8.ECS.setLoc( mapper.player, blocked ? loc.col : newCol, blocked ? loc.row : newRow );
+
+			// Settle plates the same frame the player steps on or off them, so a
+			// plate never lags a visible character by a frame.
+			mapper.systems.pressurePlate();
 
 		}
 

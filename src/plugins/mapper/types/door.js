@@ -140,9 +140,14 @@ mapper.types.door = {
 		if ( b8.ECS.hasComponent( id, 'Solid' ) ) return;
 
 		const currentMap = mapper.getCurrentMap();
-		const mapObject = currentMap.objects.find(
-			( object ) => object.x === loc.col && object.y === loc.row && object.type.startsWith( 'door' )
-		);
+
+		// Prefer the linked object: a door may share a cell with other props.
+		const linked = mapper.helpers.getMapObjectForEntity( id );
+		const mapObject = ( linked?.type?.startsWith( 'door' ) )
+			? linked
+			: currentMap.objects.find(
+				( object ) => object.x === loc.col && object.y === loc.row && object.type.startsWith( 'door' )
+			);
 
 		const closedIcon = parseInt( mapObject?.props?.icon ) || mapper.types.door.TILE_DOOR_DEFAULT;
 
@@ -195,6 +200,33 @@ mapper.types.door = {
 
 		// Do not remove the door entity.
 		return false;
+
+	},
+
+
+	/**
+	 * Destroy a wooden door inside an explosion.
+	 *
+	 * Closed wooden doors are removable; stone or key doors and already open
+	 * doors survive. Destroyed doors have their map object removed so they do
+	 * not come back when the floor reloads.
+	 *
+	 * @param {number} id Door entity ID.
+	 * @returns {boolean} True when the door was removed.
+	 */
+	bombBreakHandler: function( id ) {
+
+		const sprite = b8.ECS.getComponent( id, 'Sprite' );
+		if ( !sprite ) return false;
+
+		// Only the flammable wooden door tile is brittle.
+		if ( !mapper.types.door.FLAMMABLE_DOOR_TILES.includes( sprite.tile ) ) {
+			return false;
+		}
+
+		mapper.helpers.destroyEntity( id, 'explosion' );
+
+		return true;
 
 	},
 

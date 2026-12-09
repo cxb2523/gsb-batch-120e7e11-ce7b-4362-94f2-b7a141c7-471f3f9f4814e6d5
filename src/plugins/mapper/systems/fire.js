@@ -6,7 +6,9 @@
  */
 mapper.systems.fire = function( dt ) {
 
-	const fires = b8.ECS.query( 'Fire', 'Loc' );
+	// Copy the id list: fires can spread and new ones may be created while this
+	// system runs, and removing an entity must not perturb the iteration.
+	const fires = [ ...b8.ECS.query( 'Fire', 'Loc' ) ];
 
 	for ( const fireId of fires ) {
 

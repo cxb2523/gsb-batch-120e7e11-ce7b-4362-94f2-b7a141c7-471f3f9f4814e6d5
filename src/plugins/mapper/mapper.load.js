@@ -13,6 +13,9 @@ mapper.load = function( mapData ) {
 	mapper.bg = {};
 	mapper.currentMapId = null;
 	mapper.isGameOverPending = false;
+	mapper.isPortalPending = false;
+	// Doorway lookup cache, rebuilt whenever map data is loaded.
+	mapper.doorwaysByName = new Map();
 
 	b8.Utilities.checkObject( 'mapData', mapData );
 
@@ -75,6 +78,11 @@ mapper.load = function( mapData ) {
 
 	// This sets the map and then loads the objects.
 	mapper.setCurrentMap( 0 );
+
+	// Index destination doorways once per load. Portal lookups use this instead
+	// of scanning every object on every level change, which keeps a single
+	// transition constant no matter how many maps have been visited.
+	mapper.rebuildDoorwayIndex();
 
 	// Count all coin objects.
 	// Loop through all levels and count coins
@@ -154,6 +162,73 @@ mapper.upgradeMapDataV1toV2 = function( mapData ) {
 
 
 /**
+ * Rebuild the portal destination index from the loaded map objects.
+ *
+ * Each doorway is identified by its saved name, which is stable across a
+ * level change even when its type changes from door to doorOpen. The index
+ * maps a name to the object itself, so teleporting reads its position once.
+ *
+ * @returns {void}
+ */
+mapper.rebuildDoorwayIndex = function() {
+
+	const index = new Map();
+
+	for ( let mapId = 0; mapId < mapper.maps.length; mapId++ ) {
+
+		const map = mapper.maps[ mapId ];
+		for ( const obj of map.objects ?? [] ) {
+
+			if ( !obj.type.startsWith( 'door' ) ) continue;
+			if ( !obj.props?.name ) continue;
+
+			// Keep the first doorway for a name; duplicate names are ambiguous
+			// and were already resolved first-match before indexing.
+			if ( !index.has( obj.props.name ) ) {
+				index.set( obj.props.name, obj );
+			}
+
+		}
+
+	}
+
+	mapper.doorwaysByName = index;
+
+};
+
+
+/**
+ * Resolve a portal destination doorway by its saved name.
+ *
+ * Uses the per-load index, falling back to a one-time rebuild when the index
+ * is missing or stale (for example after map data was edited in place).
+ *
+ * @param {string} name Destination doorway name.
+ * @returns {Object|null} The matching doorway object, or null.
+ */
+mapper.findDoorwayByName = function( name ) {
+
+	if ( !name ) return null;
+
+	const index = mapper.doorwaysByName;
+	if ( index instanceof Map ) {
+		const hit = index.get( name );
+		// A cached doorway may have been destroyed by a blast since the index
+		// was built; require that its map object is still authored there.
+		if ( hit && mapper.maps[ hit.mapId ]?.objects?.includes( hit ) ) return hit;
+	}
+
+	// A miss (or a stale hit) means the index must be rebuilt from live data.
+	mapper.rebuildDoorwayIndex();
+	const found = mapper.doorwaysByName.get( name );
+	if ( found && mapper.maps[ found.mapId ]?.objects?.includes( found ) ) return found;
+
+	return null;
+
+};
+
+
+/**
  * Set the active map by its numeric index, rebuilding its entities when needed.
  *
  * @param {number} mapId - Index in mapper.maps.
@@ -190,11 +265,15 @@ mapper.setCurrentMap = function( mapId, forceLoad = false ) {
 
 	}
 
-	// Spawn all objects for the current map.
+	// Spawn all objects for the current map, linking each entity to the map
+	// object it came from so moves and destructions can persist into map data.
 	for ( const obj of currentMap.objects ) {
 
 		const handler = mapper.types[ obj.type ];
-		if ( handler?.spawn ) handler.spawn( obj.x, obj.y, obj.props );
+		if ( !handler?.spawn ) continue;
+
+		const entityId = handler.spawn( obj.x, obj.y, obj.props );
+		if ( typeof entityId === 'number' ) mapper.helpers.linkMapObject( entityId, obj );
 
 	}
 
@@ -203,5 +282,10 @@ mapper.setCurrentMap = function( mapId, forceLoad = false ) {
 	mapper.maps[ mapper.currentMapId ].objects = mapper.maps[ mapper.currentMapId ].objects.filter(
 		obj => obj.type !== 'start'
 	);
+
+	// Re-derive hold-controlled state from live plates now that every entity
+	// exists. Saved doorOpen types restore as open sprites; a plate with no
+	// occupant must close them again so gates never stay stuck open.
+	mapper.systems.pressurePlate();
 
 };

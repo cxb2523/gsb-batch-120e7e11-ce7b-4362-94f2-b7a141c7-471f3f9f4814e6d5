@@ -1,10 +1,10 @@
 /**
- * Advance active bomb fuses using real time.
+ * Advance bomb fuses and resolve explosions in the current frame.
  *
  * @param {number} dt - Seconds elapsed since the previous frame.
- * @returns {Promise<void>} Resolves after any explosions have been handled.
+ * @returns {void} Runs synchronously; destruction is complete before returning.
  */
-mapper.systems.bomb = async function( dt ) {
+mapper.systems.bomb = function( dt ) {
 
 	const bombs = b8.ECS.query( 'Bomb' );
 
@@ -14,6 +14,9 @@ mapper.systems.bomb = async function( dt ) {
 	for ( const id of bombs ) {
 
 		const bomb = b8.ECS.getComponent( id, 'Bomb' );
+
+		// Another system may already have removed the bomb this frame.
+		if ( !bomb ) continue;
 
 		// Skip if fuse not ignited.
 		if ( bomb.fuseTime === false ) continue;
@@ -36,16 +39,23 @@ mapper.systems.bomb = async function( dt ) {
 		// Explode bomb when fuse reaches zero.
 		if ( bomb.fuseTime <= 0 ) {
 
-			const bombLoc = b8.ECS.getComponent( id, 'Loc' );
+			const bombLoc = { col: 0, row: 0 };
+			const loc = b8.ECS.getComponent( id, 'Loc' );
+			if ( loc ) {
+				bombLoc.col = loc.col;
+				bombLoc.row = loc.row;
+			}
+
+			// Resolve destruction and fire synchronously in this frame, before
+			// the bomb is removed so the blast centre is well defined and its
+			// own cell is not mistaken for a solid wall.
+			mapper.types.bomb.explode( id );
 
 			// Spawn explosion VFX
 			mapper.types.vfx.spawn( bombLoc.col, bombLoc.row, { id: 'explosion', fg: 9 } );
 
-			// Explode bomb
-			await mapper.types.bomb.explode( id );
-
-			// Remove bomb entity
-			b8.ECS.removeEntity( id );
+			// Remove the bomb and its map object so it cannot respawn on reload.
+			mapper.helpers.destroyEntity( id, 'explosion' );
 
 			// Screen shake.
 			b8.Renderer.shakeScreen();
@@ -58,3 +68,4 @@ mapper.systems.bomb = async function( dt ) {
 	}
 
 };
+

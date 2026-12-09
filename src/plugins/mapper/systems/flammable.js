@@ -6,7 +6,7 @@
  */
 mapper.systems.flammable = function( dt ) {
 
-	const flammables = b8.ECS.query( 'Flammable' );
+	const flammables = [ ...b8.ECS.query( 'Flammable' ) ];
 
 	for ( const entityId of flammables ) {
 

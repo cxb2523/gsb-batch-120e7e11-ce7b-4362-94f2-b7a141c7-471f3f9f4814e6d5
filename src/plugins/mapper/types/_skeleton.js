@@ -62,4 +62,19 @@ mapper.types.skeleton = {
 	burnHandler: function( id, fire ) {
 	},
 
+	/**
+	 * Template hook for an entity caught in a bomb blast.
+	 *
+	 * Return true after removing the entity and its map object (usually via
+	 * mapper.helpers.destroyEntity) so it cannot respawn on a map reload.
+	 * Return false to survive the blast.
+	 *
+	 * @param {number} id Affected entity ID.
+	 * @param {number} bombId Exploding bomb entity ID.
+	 * @returns {boolean} Whether the entity was destroyed.
+	 */
+	bombBreakHandler: function( id, bombId ) {
+		return false;
+	},
+
 };

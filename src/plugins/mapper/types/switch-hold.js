@@ -27,7 +27,10 @@ mapper.types.switchHold = {
 					name: props.name || null,
 					target: props.target || '',
 					action: props.action || 'open',
-					active: false,
+					// null means "not settled yet". The first plate pass always
+					// applies the current occupancy, so a persisted open gate
+					// with nobody on the plate is closed as soon as it loads.
+					active: null,
 					requires: props.requires || 'Player or Pushable',
 				},
 				PressurePlate: {

@@ -378,7 +378,13 @@
 
 		if ( loc ) {
 			const cell = grid[ loc.row ]?.[ loc.col ];
-			if ( cell ) cell.splice( cell.indexOf( id ), 1 );
+			if ( cell ) {
+				// splice( -1, 1 ) would evict an unrelated occupant when the id is
+				// no longer indexed (e.g. after a failed re-entry). Only remove a
+				// matching entry so shared cells keep their other entities intact.
+				const index = cell.indexOf( id );
+				if ( index !== -1 ) cell.splice( index, 1 );
+			}
 		}
 
 		for ( const store of components.values() ) store.delete( id );

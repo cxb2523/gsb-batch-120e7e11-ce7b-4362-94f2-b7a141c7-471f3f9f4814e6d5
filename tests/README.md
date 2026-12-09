@@ -29,6 +29,7 @@ node --test --watch tests/*.test.js
 | `collision.test.js` | Directional mask composition, tilemap blocking flags during conversion and edits, and autotile connectivity independent of blocking. |
 | `animation.test.js` | Exact frame boundaries, fractional speed and long elapsed times, looping/completion, atomic actor registration, sparse/invalid frames, unusual names, mirroring, explicit starts, tile offsets, delayed effects, outline placement, and error cleanup. |
 | `pathfinding.test.js` | A* routes compared with breadth-first distances across 512 maps and larger mazes, reverse routes, changing obstacles, occupied endpoints, thin maps, unreachable goals, boundary handling, argument validation, movement counts, pauses, facing, and syntax consistency. |
+| `mapper-state-consistency.test.js` | Dungeon mapper state under pushes, pressure plates, bomb blasts, portals, and level reloads: persisted crate moves, same-frame plate release/re-trigger, destroyed props never respawning, destination entrance landings, 200-round count stability, shared-cell push ordering, and 5ms plate settlement. |
 
 The input tests also exercise mobile prompts, cancellation, failures, and wrapped
 desktop editing. Tilemap tests compare 720 successive edits against complete map

@@ -31,4 +31,22 @@ mapper.types.crate = {
 
 	},
 
+
+	/**
+	 * Destroy a crate inside an explosion.
+	 *
+	 * The map object is removed at the same time so a later level reload
+	 * cannot revive the crate the player just blew up.
+	 *
+	 * @param {number} id Crate entity ID.
+	 * @returns {boolean} Always true: crates do not survive a blast.
+	 */
+	bombBreakHandler: function( id ) {
+
+		mapper.helpers.destroyEntity( id, 'explosion' );
+
+		return true;
+
+	},
+
 };

@@ -44,24 +44,60 @@ mapper.types.bomb = {
 	/**
 	 * Handle bomb explosion.
 	 *
+	 * The explosion resolves synchronously: every destructible prop in the blast
+	 * is removed and its map object deleted in the same call that creates the
+	 * fire, so a map reload can never bring a destroyed wall or crate back.
+	 *
 	 * @param {number} bombId - The entity ID of the bomb.
-	 * @returns {Promise<void>} Resolves when the explosion is complete.
+	 * @returns {void} Resolves before the caller removes the bomb entity.
 	 */
-	explode: async function( bombId ) {
+	explode: function( bombId ) {
 
 		const bombLoc = b8.ECS.getComponent( bombId, 'Loc' );
 		const bombComp = b8.ECS.getComponent( bombId, 'Bomb' );
 
-		// Create explosion effect
-		// Loop through tiles in radius.
-		for ( let dx = -bombComp.radius; dx <= bombComp.radius; dx++ ) {
-			for ( let dy = -bombComp.radius; dy <= bombComp.radius; dy++ ) {
+		if ( !bombLoc || !bombComp ) return;
+
+		const radius = bombComp.radius;
+
+		for ( let dx = -radius; dx <= radius; dx++ ) {
+			for ( let dy = -radius; dy <= radius; dy++ ) {
 
 				const row = bombLoc.row + dy;
 				const col = bombLoc.col + dx;
 
-				// Spawn fire only on walkable tiles.
-				if ( !mapper.collision.isWalkable( col, row ) ) continue;
+				// Every occupant in the blast resolves first. Types with a
+				// bombBreakHandler decide for themselves whether they survive;
+				// anything merely Flammable is consumed by the fireball.
+				for ( const occupant of [ ...b8.ECS.entitiesAt( col, row ) ] ) {
+					if ( occupant === bombId ) continue;
+
+					const type = b8.ECS.getComponent( occupant, 'Type' );
+					const handler = type ? mapper.types[ type.name ] : null;
+
+					if ( handler?.bombBreakHandler ) {
+						handler.bombBreakHandler( occupant, bombId );
+						continue;
+					}
+
+					// Unhandled flammables (crates authored without a handler, or
+					// future flammable props) are destroyed with their map object.
+					if ( b8.ECS.hasComponent( occupant, 'Flammable' ) ) {
+						mapper.helpers.destroyEntity( occupant, 'explosion' );
+					}
+				}
+
+				// Breakable authored walls become floor and must not rebuild on
+				// reload; ordinary stone simply stops the blast.
+				if ( !mapper.collision.isWalkable( col, row ) ) {
+					if ( mapper.helpers.isBreakableTile( col, row ) ) {
+						mapper.helpers.clearTile( col, row );
+						mapper.types.fire.spawn( col, row );
+					}
+					continue;
+				}
+
+				// Destructible props vanish together with the explosion frame.
 				mapper.types.fire.spawn( col, row );
 
 			}

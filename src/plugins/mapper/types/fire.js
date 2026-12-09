@@ -14,7 +14,9 @@ mapper.types.fire = {
 	 */
 	spawn: function( col, row, props = {} ) {
 
-		// Prevent multiple fires stacking on the same tile.
+		// Prevent multiple fires stacking on the same tile. This includes
+		// extinguished named fires, which stay in place so a switch can relight
+		// them; keeping one entity per cell keeps counts flat across blasts.
 		if ( mapper.hasEntityAt( col, row, 'fire' ) ) return null;
 
 		let duration = parseFloat( props.duration );

@@ -32,11 +32,9 @@ mapper.systems.pickup = function() {
 			// Consume (remove from world).
 			if ( pickup.consume ) {
 
-				// Remove entity.
-				b8.ECS.removeEntity( id );
-
-				// Remove map object.
-				mapper.removeObjectAt( loc.col, loc.row, pickup.type );
+				// Remove the entity and its persisted map object together, so a
+				// collected coin/key cannot respawn when the floor is reloaded.
+				mapper.helpers.destroyEntity( id, 'pickup' );
 
 			}
 

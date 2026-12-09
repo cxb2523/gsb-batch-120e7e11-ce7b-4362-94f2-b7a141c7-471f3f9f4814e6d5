@@ -14,6 +14,11 @@ const mapper = {
 	bg: {},
 	defaultGameName: null,
 	isGameOverPending: false,
+	// Set for the frame in which a portal relocated the player. Movement code
+	// checks this instead of overwriting the destination cell.
+	isPortalPending: false,
+	// Portal destination index, rebuilt whenever map data is loaded.
+	doorwaysByName: new Map(),
 	lastPosition: null,
 
 	// The player entity ID.
@@ -71,7 +76,9 @@ const mapper = {
 			}
 		);
 
-		// Set map and force reload of map to reset properties.
+		// Set map and force reload of map to reset transient props. The last
+		// doorway is the exact cell to resume on; a rebuilt map re-applies all
+		// persisted object state, then the player is placed back on it.
 		mapper.setCurrentMap( mapper.lastPosition.map, true );
 
 		b8.ECS.setLoc(
@@ -79,6 +86,9 @@ const mapper = {
 			mapper.lastPosition.col,
 			mapper.lastPosition.row
 		);
+
+		// Restore plate state from the player's resumed cell immediately.
+		mapper.systems.pressurePlate();
 
 	},
 
@@ -397,11 +407,15 @@ const mapper = {
 		// ECS collision.
 		if ( mapper.systems.tryPushing( x, y, dx, dy ) ) return true;
 
-		// every entity occupying the target tile
-		for ( const id of b8.ECS.entitiesAt( newCol, newRow ) ) {
+		// Snapshot the occupants: a portal handler may switch maps and remove
+		// these entities while we are still walking the list.
+		for ( const id of [ ...b8.ECS.entitiesAt( newCol, newRow ) ] ) {
 
+			// An earlier handler may have removed this entity (or moved the map).
 			const typeComp = b8.ECS.getComponent( id, 'Type' );
-			const handler = typeComp ? mapper.types[ typeComp.name ] : null;
+			if ( !typeComp ) continue;
+
+			const handler = mapper.types[ typeComp.name ] ?? null;
 
 			if ( handler?.onCharacterCollision ) {
 				const blocked = handler.onCharacterCollision( id, newCol, newRow, dx, dy );
@@ -554,6 +568,17 @@ const mapper = {
 	changeObjectPropertiesAt: function( col, row, type, properties = {} ) {
 
 		const currentMap = mapper.getCurrentMap();
+		if ( !currentMap?.objects ) return;
+
+		// Prefer the object linked to the live entity on this cell; its saved
+		// coordinates may differ from where it was authored after a push.
+		for ( const entityId of b8.ECS.entitiesAt( col, row ) ) {
+			const linked = b8.ECS.getComponent( entityId, 'MapObject' );
+			if ( !linked || !linked.obj ) continue;
+			if ( !linked.obj.type.startsWith( type ) ) continue;
+			Object.assign( linked.obj, properties );
+			return;
+		}
 
 		// Find the object matching the specified coordinates and type.
 		for ( const obj of currentMap.objects ) {
@@ -569,6 +594,10 @@ const mapper = {
 	/**
 	 * Change the type of an object at the given coordinates in the current map.
 	 *
+	 * Matching uses a live cell lookup first so a moved object is found where it
+	 * now stands; the original coordinate scan is kept as a fallback for types
+	 * with no live entity (such as an object that is not currently spawned).
+	 *
 	 * @param {number} col - The column coordinate of the object to change.
 	 * @param {number} row - The row coordinate of the object to change.
 	 * @param {string} type - The current type of the object to change.
@@ -578,8 +607,18 @@ const mapper = {
 	changeObjectTypeAt: function( col, row, type, newType ) {
 
 		const currentMap = mapper.getCurrentMap();
+		if ( !currentMap?.objects ) return;
 
-		// Find the object matching the specified coordinates and type.
+		// Live entity at this cell knows the exact object it came from.
+		for ( const entityId of b8.ECS.entitiesAt( col, row ) ) {
+			const linked = b8.ECS.getComponent( entityId, 'MapObject' );
+			if ( !linked?.obj ) continue;
+			if ( !linked.obj.type.startsWith( type ) ) continue;
+			linked.obj.type = newType;
+			return;
+		}
+
+		// Fall back to authored coordinates for objects without a spawn.
 		for ( const obj of currentMap.objects ) {
 			if ( obj.x === col && obj.y === row && obj.type.startsWith( type ) ) {
 				obj.type = newType;
@@ -777,7 +816,9 @@ const mapper = {
 			);
 		}
 
-		b8.ECS.removeEntity( entityId );
+		// Remove the linked map object as well, otherwise a level reload
+		// respawns the crate the player just burned down.
+		mapper.helpers.destroyEntity( entityId, 'ignition' );
 
 		return true;
 

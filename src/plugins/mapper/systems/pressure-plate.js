@@ -44,6 +44,9 @@ mapper.systems.pressurePlate = function() {
 			continue;
 		}
 
+		// A null active state means "never settled". Whatever the occupancy is
+		// now, record it exactly, so a fresh load always publishes the true
+		// pressed/released state rather than inheriting a stale value.
 		trigger.active = occupied;
 		sprite.fg = occupied ? 14 : 10;
 
