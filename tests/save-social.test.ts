@@ -124,3 +124,44 @@ describe('离线结算', () => {
     expect(summary!.awayMs).toBeGreaterThan(growMs);
   });
 });
+
+describe('世界推进与重载一致性', () => {
+  it('一次大跳跃与逐帧推进得到相同野兽/杂草（长时间离线不堆积）', async () => {
+    const { tickWorld } = await import('../src/core/state');
+    const make = () => makeGame();
+    const end = NOW + 24 * 3600_000;
+    const jump = make();
+    tickWorld(jump, end);
+    const step = make();
+    for (let t = NOW + 300_000; t <= end; t += 300_000) tickWorld(step, t);
+    const beastTimes = (s: typeof jump): number[] => s.beasts.map((b) => b.spawnedAt).sort((a, b) => a - b);
+    expect(beastTimes(jump)).toEqual(beastTimes(step));
+    expect(jump.weeds.length).toBe(step.weeds.length);
+    expect(jump.beasts.length).toBeLessThanOrEqual(3);
+  });
+
+  it('重复结算同一离线时刻不会重复发放野兽/杂草', () => {
+    const state = makeGame();
+    state.savedAt = NOW;
+    const first = settleOffline(state, NOW + 8 * 3600_000);
+    const afterFirst = { beasts: state.beasts.length, weeds: state.weeds.length };
+    const second = settleOffline(state, NOW + 8 * 3600_000);
+    expect(second).not.toBeNull();
+    expect(second!.beastsArrived).toBe(0);
+    expect(second!.weedsGrown).toBe(0);
+    expect({ beasts: state.beasts.length, weeds: state.weeds.length }).toEqual(afterFirst);
+    expect(first!.beastsArrived).toBeGreaterThan(0);
+  });
+
+  it('加载存档后邻居岛推进到当下，但世界推进基准不被重复计算', () => {
+    const state = makeGame();
+    const json = serialize(state, NOW);
+    const now = NOW + 6 * 3600_000;
+    const loaded = deserialize(json, now);
+    for (const ns of loaded.neighbors) expect(ns.simulatedAt).toBe(now);
+    expect(loaded.lastTickAt).toBe(NOW);
+    const summary = settleOffline(loaded, now);
+    expect(summary!.beastsArrived).toBeGreaterThanOrEqual(0);
+    expect(summary!.weedsGrown).toBeGreaterThanOrEqual(0);
+  });
+});

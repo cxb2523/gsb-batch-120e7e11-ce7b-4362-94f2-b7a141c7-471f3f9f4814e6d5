@@ -97,3 +97,29 @@ describe('成就', () => {
     expect(state.achievements['ach_harvest']).toBe(2);
   });
 });
+
+describe('每日刷新跨加载边界', () => {
+  it('跨过午夜只重置一次，重复刷新同日不会重复抽题或清零已完成', async () => {
+    const { serialize, deserialize } = await import('../src/save/save');
+    const state = makeGame();
+    const today = dayKey(NOW);
+    const dq = state.quests.daily.questIds[0];
+    expect(dq).toBeTruthy();
+
+    // 同一天多次加载/刷新：题目与完成记录保持不变
+    const json = serialize(state, NOW);
+    for (let i = 0; i < 3; i++) {
+      const loaded = deserialize(json, NOW + 3600_000 * i);
+      refreshDaily(loaded, NOW + 3600_000 * i);
+      expect(loaded.quests.daily.day).toBe(today);
+      expect(loaded.quests.daily.questIds).toEqual(state.quests.daily.questIds);
+    }
+
+    // 跨天：刷新出新题，旧每日任务从 active 移除
+    const next = new Date(2026, 6, 19, 9, 0, 0).getTime();
+    refreshDaily(state, next);
+    expect(state.quests.daily.day).toBe(dayKey(next));
+    expect(state.quests.active.some((q) => questDef(q.defId).daily && state.quests.daily.questIds.includes(q.defId))).toBe(true);
+    expect(state.quests.daily.completed).toHaveLength(0);
+  });
+});

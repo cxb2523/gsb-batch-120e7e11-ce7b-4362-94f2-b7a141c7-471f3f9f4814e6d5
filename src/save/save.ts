@@ -4,7 +4,7 @@
  */
 import type { GameState } from '../core/types';
 import { SAVE_VERSION, createNewGame, emptyStats } from '../core/state';
-import { initNeighbors } from '../core/social';
+import { initNeighbors, simulateNeighbor } from '../core/social';
 
 export const SLOT_COUNT = 3;
 const KEY_PREFIX = 'paradise-isle:save:';
@@ -18,6 +18,7 @@ export function serialize(state: GameState, now: number): string {
 /**
  * 版本迁移链：每个函数把 vN 提升到 vN+1。
  * v1 → v2：补 pets/collections；v2 → v3：补 stats 新字段与 neighbors。
+ * v3 → v4：补世界推进基准 lastTickAt（以保存时刻作为起点）。
  */
 type Migrator = (raw: Record<string, unknown>) => void;
 
@@ -36,6 +37,12 @@ const MIGRATIONS: Record<number, Migrator> = {
     raw.stats = stats;
     if (!raw.neighbors) raw.neighbors = [];
     raw.version = 3;
+  },
+  3: (raw) => {
+    if (typeof raw.lastTickAt !== 'number' || !(raw.lastTickAt > 0)) {
+      raw.lastTickAt = typeof raw.savedAt === 'number' ? raw.savedAt : 0;
+    }
+    raw.version = 4;
   },
 };
 
@@ -57,8 +64,12 @@ export function deserialize(json: string, now: number): GameState {
     throw new Error('not a valid save');
   }
   const state = migrate(raw);
-  // 邻居为空（老档/异常）时重建
+  // 邻居为空（老档/异常）时重建；否则补齐新增字段并推进到"现在"。
+  // 这里只推进一次（loadFromSlot 读的是保存时的快照），重复加载不会重复结算。
   initNeighbors(state, now);
+  for (const ns of state.neighbors) {
+    simulateNeighbor(ns, now);
+  }
   return state;
 }
 

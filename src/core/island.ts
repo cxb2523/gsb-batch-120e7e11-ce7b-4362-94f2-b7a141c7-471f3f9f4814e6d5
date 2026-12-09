@@ -99,21 +99,43 @@ export function buildingFootprint(defId: string): { w: number; h: number; walkab
   return footprints.get(defId) || { w: 1, h: 1, walkable: false };
 }
 
-/** 找一个空闲草地格（动物落位/野兽出生用） */
+/** 找一个空闲草地格（动物落位用；排除杂草/野兽等临时实体） */
 export function findFreeGrass(
   state: GameState,
   rnd: () => number,
   tries = 60,
 ): { x: number; y: number } | null {
+  return findFreeGrassImpl(state, rnd, tries, false);
+}
+
+/**
+ * 找一个"长期稳定"的空闲草地格（世界定时演化用）：
+ * 只看地形、农田、建筑、动物这些不会随切片访问而变化的占位，
+ * 忽略杂草与野兽。这样野兽/杂草的落点在逐帧推进与一次性大跳跃下完全一致。
+ */
+export function findStableFreeGrass(
+  state: GameState,
+  rnd: () => number,
+  tries = 80,
+): { x: number; y: number } | null {
+  return findFreeGrassImpl(state, rnd, tries, true);
+}
+
+function findFreeGrassImpl(
+  state: GameState,
+  rnd: () => number,
+  tries: number,
+  stableOnly: boolean,
+): { x: number; y: number } | null {
   const size = islandSize(state.islandTier);
   for (let i = 0; i < tries; i++) {
     const x = Math.floor(rnd() * size);
     const y = Math.floor(rnd() * size);
-    if (terrainAt(state, x, y) === 'grass' && !isOccupied(state, x, y) &&
-        !state.weeds.some((w) => w.x === x && w.y === y) &&
-        !state.beasts.some((b) => b.x === x && b.y === y)) {
-      return { x, y };
-    }
+    if (terrainAt(state, x, y) !== 'grass' || isOccupied(state, x, y)) continue;
+    if (stableOnly) return { x, y };
+    if (state.weeds.some((w) => w.x === x && w.y === y) ||
+        state.beasts.some((b) => b.x === x && b.y === y)) continue;
+    return { x, y };
   }
   return null;
 }

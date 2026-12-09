@@ -674,8 +674,10 @@ export class App {
     const dt = this.lastFrame ? Math.min(100, now - this.lastFrame) : 16;
     this.lastFrame = now;
 
-    // 世界推进
+    // 世界推进（自家岛无论身处何处都按真实时间演化）
     const tickSummary = tickWorld(this.state, now);
+    // 正在参观的邻居岛也随时间连续演化（作物/杂草/野兽不冻结）
+    if (this.mode.kind === 'neighbor') simulateNeighbor(this.mode.ns, now);
     updateEnergy(this.state, now);
     if (tickSummary.beastsArrived > 0 && this.mode.kind === 'home') {
       sfx('roar');

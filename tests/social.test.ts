@@ -8,6 +8,7 @@ import {
 import { neighborDef } from '../src/core/registry';
 import {
   HELP_PER_NEIGHBOR_PER_DAY, HELP_REPUTATION, PRANK_PER_NEIGHBOR_PER_DAY, PRANK_REPUTATION, HIRE_COST,
+  NEIGHBOR_MAX_BEASTS, NEIGHBOR_MAX_WEEDS,
 } from '../src/core/balance';
 import { plant } from '../src/core/crops';
 
@@ -106,5 +107,59 @@ describe('邻居', () => {
       expect(p.crop.plantedAt).toBeGreaterThan(NOW - 24 * 3600_000);
     }
     expect(ns.simulatedAt).toBe(later);
+  });
+});
+
+describe('邻居岛按真实时间演化', () => {
+  it('单次大跳跃与逐段访问得到相同的作物轮作与密度', () => {
+    const strip = (ns: import('../src/core/types').NeighborState): string => JSON.stringify({
+      plots: ns.plots.map((p) => [p.uid, p.cycleAnchor, p.cycleMs, p.crop]),
+      weeds: ns.weeds.map((w) => [w.x, w.y]),
+      beasts: ns.beasts.map((b) => [b.spawnedAt, b.x, b.y, b.defId]),
+    });
+    const jump = makeGame();
+    const step = makeGame();
+    const end = NOW + 72 * 3600_000;
+    simulateNeighbor(jump.neighbors[0], end);
+    for (let t = NOW + 600_000; t <= end; t += 600_000) simulateNeighbor(step.neighbors[0], t);
+    expect(strip(jump.neighbors[0])).toBe(strip(step.neighbors[0]));
+  });
+
+  it('长时间离线后邻居岛杂草/野兽保持上限内，作物不会全部滞留成熟', () => {
+    const state = makeGame();
+    const ns = state.neighbors[2];
+    const end = NOW + 7 * 24 * 3600_000;
+    simulateNeighbor(ns, end);
+    expect(ns.weeds.length).toBeLessThanOrEqual(NEIGHBOR_MAX_WEEDS);
+    expect(ns.beasts.length).toBeLessThanOrEqual(NEIGHBOR_MAX_BEASTS);
+    // NPC 按轮作节拍收菜：作物都种在最近一个节拍周期内，不会一放 7 天
+    for (const p of ns.plots) {
+      if (!p.crop) continue;
+      expect(end - p.crop.plantedAt).toBeLessThanOrEqual((p.cycleMs ?? 0) + 1);
+    }
+  });
+
+  it('多次访问不会让邻居岛吃掉额外资源或重复计数', () => {
+    const state = makeGame();
+    const ns = state.neighbors[4];
+    const uidBefore = ns.uidCounter;
+    simulateNeighbor(ns, NOW + 60_000);
+    simulateNeighbor(ns, NOW + 60_000);
+    simulateNeighbor(ns, NOW + 60_000);
+    expect(ns.uidCounter).toBe(uidBefore); // 没到排程点不长新东西
+    expect(ns.helpedToday).toBe(0);
+  });
+
+  it('跨过每日刷新边界后帮工次数归零（且不会提前清零）', () => {
+    const state = makeGame();
+    const ns = state.neighbors[0];
+    ns.helpedToday = 4;
+    ns.prankedToday = 1;
+    simulateNeighbor(ns, NOW + 6 * 3600_000); // 同日
+    expect(ns.helpedToday).toBe(4);
+    // 次日 0 点之后
+    simulateNeighbor(ns, new Date(2026, 6, 19, 1, 0, 0).getTime());
+    expect(ns.helpedToday).toBe(0);
+    expect(ns.prankedToday).toBe(0);
   });
 });

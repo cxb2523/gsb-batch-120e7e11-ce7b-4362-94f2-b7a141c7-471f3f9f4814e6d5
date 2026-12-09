@@ -303,16 +303,33 @@ export interface NeighborPersona {
   favoriteCrop: string;
 }
 
+/**
+ * 邻居岛的农田。除了玩家农田的字段外，还带一块地自己的"轮作节拍"：
+ * cycleAnchor 是节拍起点，cycleMs 是一个轮作周期。NPC 到点收菜补种由
+ * 绝对时间决定（不依赖访问频率），因此随访问/离线如何切片结果都一致。
+ */
+export interface NeighborPlot extends FarmPlot {
+  /** 轮作节拍起点（绝对时间戳） */
+  cycleAnchor?: number;
+  /** 一个轮作周期（毫秒） */
+  cycleMs?: number;
+}
+
 /** 邻居岛的持久化状态（作物等随时间演化，惰性推进） */
 export interface NeighborState {
   defId: string;
   friendship: number;      // 好友度
-  plots: FarmPlot[];
+  plots: NeighborPlot[];
   weeds: { uid: number; x: number; y: number }[];
   beasts: BeastInstance[];
   placements: Placement[];
   /** 上次惰性演化时间 */
   simulatedAt: number;
+  /** 杂草/野兽的下一个演化时刻（持久化，重载后接续真实时间，不重复结算） */
+  nextWeedAt: number;
+  nextBeastAt: number;
+  /** 邻居岛内部 uid 计数器（持久化，重载后不与已有实体撞号） */
+  uidCounter: number;
   /** 今日已在该邻居处执行的帮工/捣蛋次数（按天重置） */
   helpedToday: number;
   prankedToday: number;
@@ -391,6 +408,8 @@ export interface GameState {
   version: number;
   createdAt: number;
   savedAt: number;
+  /** 上一次世界推进到的时刻：世界演化以此为基准沿真实时间连续推进 */
+  lastTickAt: number;
   uidCounter: number;
   seed: number;            // 世界种子（邻居岛/地形生成）
   player: PlayerState;

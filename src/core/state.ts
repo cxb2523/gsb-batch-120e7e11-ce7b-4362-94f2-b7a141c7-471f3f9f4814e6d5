@@ -11,7 +11,7 @@ import { tickWeeds } from './weeds';
 import { tickPetGifts } from './pets';
 import { updateEnergy } from './player';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export function defaultAvatar(): AvatarConfig {
   return {
@@ -45,6 +45,7 @@ export function createNewGame(name: string, seed: number, now: number): GameStat
     version: SAVE_VERSION,
     createdAt: now,
     savedAt: now,
+    lastTickAt: now,
     uidCounter: 0,
     seed,
     player: {
@@ -117,9 +118,12 @@ export interface TickSummary {
 export function tickWorld(state: GameState, now: number): TickSummary {
   updateEnergy(state, now);
   refreshDaily(state, now);
+  // 野兽"到达 → 滞留 → 离开"与杂草生长都以持久化的绝对时间戳为基准
   const beastsArrived = tickBeasts(state, now);
-  const cropsTrampled = tickBeastMischief(state, now);
+  const cropDamage = tickBeastMischief(state, now);
   const weedsGrown = tickWeeds(state, now);
   const petGift = tickPetGifts(state, now);
-  return { beastsArrived, weedsGrown, cropsTrampled, petGift };
+  // 世界推进到哪里，就以哪里作为下次推进的基准：参观/离线/多帧都不会重复结算
+  state.lastTickAt = Math.max(state.lastTickAt, now);
+  return { beastsArrived, cropsTrampled: cropDamage, weedsGrown, petGift };
 }

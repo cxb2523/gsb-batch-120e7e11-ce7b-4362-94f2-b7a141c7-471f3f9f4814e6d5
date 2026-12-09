@@ -36,7 +36,7 @@ git clone https://github.com/appleweiping/paradise-isle.git
 cd paradise-isle
 npm install
 npm run dev      # http://localhost:5173
-npm test         # 75 个单元测试（Vitest）
+npm test         # 83 个单元测试（Vitest）
 npm run build    # 类型检查 + 生产构建，输出到 dist/
 ```
 

@@ -71,6 +71,21 @@ export const WEED_XP = 1;
 export const WEED_COIN = 3;
 export const MAX_WEEDS = 8;
 export const MAX_BEASTS = 3;
+/** 野兽没人处理时滞留多久后自行离开 */
+export const BEAST_LEAVE_MS = 4 * 3600_000;
+/** 单次世界推进最多补算的事件点，防止极端长离线时一次卡死 */
+export const MAX_CATCHUP_STEPS = 400;
+
+/** 邻居岛演化：轮作周期、杂草与野兽的独立节拍与密度上限 */
+export const NEIGHBOR_CYCLE_MS: [number, number] = [4 * 3600_000, 8 * 3600_000];
+export const NEIGHBOR_WEED_INTERVAL_MS: [number, number] = [3 * 3600_000, 5 * 3600_000];
+export const NEIGHBOR_MAX_WEEDS = 6;
+export const NEIGHBOR_BEAST_INTERVAL_MS: [number, number] = [3 * 3600_000, 6 * 3600_000];
+export const NEIGHBOR_MAX_BEASTS = 2;
+/** 邻居岛的野兽没人驱赶时过多久自行离开（不破坏邻居作物） */
+export const NEIGHBOR_BEAST_LEAVE_MS = 8 * 3600_000;
+/** 单次邻居岛推进沿排程链前进的步数上限（防御异常时钟；一年离线约 3000 步） */
+export const MAX_NEIGHBOR_SCHEDULE_STEPS = 10_000;
 
 /** 邻居互动 */
 export const HELP_PER_NEIGHBOR_PER_DAY = 5;

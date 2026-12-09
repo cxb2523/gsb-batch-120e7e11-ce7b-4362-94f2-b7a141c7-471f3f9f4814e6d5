@@ -85,6 +85,6 @@ export function rollPick<T>(arr: readonly T[]): T {
   return pick(gameplayRng, arr);
 }
 
-export function rollWeighted<T>(items: readonly T[], weights: readonly number[]): T {
-  return weightedPick(gameplayRng, items, weights);
+export function rollWeighted<T>(items: readonly T[], weights: readonly number[], rng?: Rng): T {
+  return weightedPick(rng ?? gameplayRng, items, weights);
 }

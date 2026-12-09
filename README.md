@@ -40,7 +40,7 @@ git clone https://github.com/appleweiping/paradise-isle.git
 cd paradise-isle
 npm install
 npm run dev      # http://localhost:5173
-npm test         # 75 unit tests (Vitest)
+npm test         # 83 unit tests (Vitest)
 npm run build    # type check + production build into dist/
 ```
 
