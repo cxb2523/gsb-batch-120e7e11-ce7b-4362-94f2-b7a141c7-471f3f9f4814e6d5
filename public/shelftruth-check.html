@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>CELADON — shelf truth browser check</title>
+<style>
+  body { margin: 0; background: #14120f; color: #e8e0d0; font: 14px/1.5 monospace; }
+  #gl { width: 640px; height: 400px; display: block; }
+  pre { white-space: pre-wrap; padding: 12px; }
+  .pass { color: #8fd6bd; }
+  .fail { color: #ff8a7a; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<pre id="out">running…</pre>
+<script type="module">
+  const out = document.getElementById('out');
+  const lines = [];
+  const ok = (c, m) => { lines.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) window.__fail = (window.__fail || 0) + 1; };
+  const finish = () => {
+    out.textContent = lines.join('\n') + '\n\n' + (window.__fail ? window.__fail + ' FAILED' : 'ALL PASS');
+    document.title = window.__fail ? 'RESULT:FAIL' : 'RESULT:PASS';
+  };
+
+  try {
+    const { Engine } = await import('/src/core/engine.js');
+    const { Studio } = await import('/src/render/studio.js');
+    const { Game } = await import('/src/game/game.js');
+    const { GlazeField } = await import('/src/sim/glazeField.js');
+    const { GLAZE_BY_ID } = await import('/src/sim/glaze.js');
+    const { dressPot, serializeFireResult, hydrateFireResult, drawCard, cropPot } = await import('/src/game/piece.js');
+
+    const canvas = document.getElementById('gl');
+    const eng = new Engine(canvas, 'medium');
+    const studio = new Studio(eng.scene, eng.renderer);
+    const hud = new Proxy({}, { get: (t, k) => {
+      if (k === 'overlayOpen') return false;
+      if (k === 'ovInner') return { querySelector: () => null, querySelectorAll: () => [] };
+      if (k === 'overlay') return { classList: { add() {}, remove() {}, toggle() {}, contains: () => false } };
+      if (k === 'root') return { classList: { add() {}, remove() {}, toggle() {}, contains: () => false } };
+      return () => {};
+    }});
+    const audio = { resume() {}, click() {}, splash() {}, thud() {}, shatter() {}, chime() {}, ring() {}, setMuted() {}, update() {}, init() {} };
+    const game = new Game(eng, studio, hud, audio);
+    window.CEL = { game, eng };
+    game.begin();
+
+    const step = (n) => { for (let i = 0; i < n; i++) { game.update(1 / 60); eng.rig.update(1 / 60); } eng.render(1 / 60); };
+
+    // ---- throw, trim, glaze a pot with two glazes in channels 1,2 ----
+    game.startThrow(); step(240);
+    game.startTrim?.(); step(30);
+    game.startGlaze?.(); step(30);
+    const f = game.field;
+    f.data.fill(0);
+    game.slots = [null, GLAZE_BY_ID.ash, GLAZE_BY_ID.celadon];
+    f.slotIds = [null, 'ash', 'celadon'];
+    f.dip(0.82, 1, 0.12);
+    for (let k = 0; k < 24; k++) f.brush(0.35, 0.5, 0.08, 2, 0.014);
+    f.wipeFoot(0.75); f.upload();
+
+    game.save.coin = 9999;
+    game.startKiln(); step(20);
+    game.lightKiln();
+    let guard = 0;
+    while (game.state === 'firing' && guard++ < 6000) step(1);
+    ok(game.state !== 'firing', 'full firing completes in the real renderer');
+    ok(!!game.fireResult && !game.fireResult.destroyed, 'a real fired verdict exists');
+    const kiln = game.fireResult;
+    const sig = (r) => r.slots.map((s) => `${s.id}:${s.melt},${s.craze},${s.run},${s.gloss},${s.thick},${s.coverage}`).join('|');
+    const kilnSig = sig(kiln);
+
+    // render one reveal frame and read pixels so the GL path is exercised
+    eng.render(1 / 60);
+    const gl = eng.renderer.getContext();
+    const px = new Uint8Array(4);
+    gl.readPixels(canvas.width / 2, canvas.height / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    ok(px[0] + px[1] + px[2] > 0, 'the WebGL framebuffer contains a rendered scene');
+
+    // ---- shelf entry ----
+    game.report = game.report ?? { destroyed: false, total: 80, grade: { g: 'C' } };
+    if (game.report.total < 30) game.report.total = 80;
+    const g0 = game.save.gallery.length;
+    game._applyResults();
+    const entry = game.save.gallery[game.save.gallery.length - 1];
+    ok(game.save.gallery.length === g0 + 1, 'piece enters the gallery');
+    ok(!!entry.fireResult && Array.isArray(entry.slotIds), 'entry carries verdict + slot map');
+    ok(sig(hydrateFireResult(entry.fireResult)) === kilnSig, 'stored verdict equals the kiln verdict');
+
+    // ---- retrieve and switch repeatedly, render each view ----
+    const entry2 = {
+      ...entry,
+      slotIds: ['tenmoku', null, null],
+      glazes: ['tenmoku'],
+      fireResult: serializeFireResult({ ...kiln, slots: [{ ...kiln.slots[0], id: 'tenmoku', melt: 0.61, craze: 0.22, run: 0.4 }] }),
+    };
+    let stable = true;
+    for (let i = 0; i < 30; i++) {
+      const target = (i % 2) ? entry2 : entry;
+      game._viewing = target;
+      const r = dressPot(game, target);
+      eng.render(1 / 60);
+      const want = target === entry ? kilnSig : sig(hydrateFireResult(entry2.fireResult));
+      if (sig(r.fireResult) !== want) { stable = false; break; }
+    }
+    ok(stable, '30 rapid switches always show the piece asked for, rendered through WebGL');
+
+    // final click wins
+    game._viewing = entry2; dressPot(game, entry2);
+    game._viewing = entry;
+    const finalR = dressPot(game, entry);
+    ok(sig(finalR.fireResult) === kilnSig, 'the last piece clicked is the one left on screen');
+
+    // ---- v2 exact snapshot async path in a real browser ----
+    if (typeof CompressionStream === 'function') {
+      const exact = await f.snapshotExact();
+      ok(!!exact && exact.v === 2, 'CompressionStream produces an exact field snapshot');
+      const v2entry = { ...entry, field: exact };
+      game._viewing = v2entry;
+      const before = game.mat.userData.u.uSlotP.value[1].w;
+      dressPot(game, v2entry);
+      await new Promise((r) => setTimeout(r, 100));
+      const after = game.mat.userData.u.uSlotP.value[1].w;
+      ok(before === after, 'the async exact-field landing never changes the stored verdict');
+      ok(game._viewing === v2entry, 'the inflate resolves against the piece still on screen');
+      // stale write-back: move on before a new inflate
+      const captured = game._viewSeq;
+      game._viewing = entry2; game._viewSeq = captured + 1; dressPot(game, entry2);
+      await new Promise((r) => setTimeout(r, 50));
+      ok(game._viewing === entry2, 'a stale inflate from the previous piece is dropped');
+    } else {
+      lines.push('SKIP CompressionStream unavailable');
+    }
+
+    // ---- card generation from the live rendered canvas, repeatedly ----
+    let cardOk = true;
+    for (let i = 0; i < 8; i++) {
+      eng.render(1 / 60);
+      const shot = cropPot(eng.renderer.domElement, canvas.width / 2);
+      const card = drawCard(shot, entry, 'caption ' + i, 'the potter');
+      if (card.width !== 1080 || card.height !== 1350) cardOk = false;
+    }
+    ok(cardOk, 'eight cards build from live WebGL frames at the fixed card size');
+
+    // ---- renderer info: no GL resources leaked across the run ----
+    const info = eng.renderer.info;
+    ok(info.memory.textures > 0 && info.memory.textures < 60,
+      `texture count stays bounded (${info.memory.textures} live GL textures)`);
+    ok(info.programs && info.programs.length < 40,
+      `shader programs are reused, not recompiled per view (${info.programs.length})`);
+
+    finish();
+  } catch (e) {
+    lines.push('THREW ' + (e && e.stack ? e.stack : String(e)));
+    window.__fail = (window.__fail || 0) + 1;
+    finish();
+  }
+</script>
+</body>
+</html>

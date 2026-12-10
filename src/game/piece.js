@@ -1,33 +1,107 @@
 // ============================================================
 //  Looking at what you made, and showing it to somebody.
 //
-//  Every finished piece already carried everything needed to rebuild
-//  it — the clay snapshot, the glaze field, the body, the glazes and
-//  the firing schedule all went into the save the moment it came out of
-//  the kiln. The shelf drew a flat grey silhouette of it, which is a
-//  contact sheet, not a shelf. You could not turn the piece round, you
-//  could not see the glaze you had spent the whole phase choosing, and
-//  there was nothing to show anybody.
+//  Every finished piece carries everything needed to rebuild it — the
+//  clay snapshot, the glaze field, the body, the glazes, the firing
+//  schedule AND the fired verdict itself — into the save the moment it
+//  comes out of the kiln. The shelf drew a flat grey silhouette of it,
+//  which is a contact sheet, not a shelf. You could not turn the piece
+//  round, you could not see the glaze you had spent the whole phase
+//  choosing, and there was nothing to show anybody.
 //
 //  This puts the piece back on the wheel and lets you look at it, and
 //  makes a card out of it that you can sign and send.
 // ============================================================
 
 import { Clay } from '../sim/clay.js';
-import { GLAZE_BY_ID, SLOTS, fire as fireGlaze } from '../sim/glaze.js';
+import { GLAZE_BY_ID, SLOTS, fire as fireGlaze, defaultSchedule, BODY_COE } from '../sim/glaze.js';
 import { BODIES } from './lore.js';
 import { applyFireResult } from '../render/potMaterial.js';
+import { clamp } from '../core/util.js';
+
+/* ------------------------------------------------------------------ */
+/*  The fired surface, as save data                                    */
+/* ------------------------------------------------------------------ */
 
 /**
- * Fire the surface from whatever is in the field right now.
+ * Turn a fire() result into something JSON can hold.
  *
- * Split out because it runs twice: once on the thumbnail, so there is
- * something correct on the wheel immediately, and again on the exact
- * field when the inflate lands. Coverage and thickness are measured off
- * the field rather than stored as numbers, so the fired look has to be
- * recomputed when the field changes underneath it.
+ * The result IS the truth of the kiln moment: the colours the
+ * atmosphere actually produced, the melt, the run, the craze, the
+ * crystals. Coverage and thickness were measured BEFORE the flow solve
+ * and the field kept moving DURING it, so a result recomputed from the
+ * stored field can never equal the original — the run alone moves by
+ * the whole length of its scale, and a compacted glaze list re-fired
+ * against the wrong channels comes back bare or scrambled. Pieces
+ * therefore carry the verdict itself, numeric and byte-for-byte.
+ *
+ * The only non-plain data in a slot is the glaze recipe table, which is
+ * static code data and is re-derived from the slot's id on the way back.
  */
-function surface(game, c, body, glazes, schedule) {
+export function serializeFireResult(r) {
+  if (!r) return null;
+  const slots = (r.slots ?? []).map((s) => {
+    const { glaze, ...plain } = s;
+    return plain;
+  });
+  return { ...r, slots };
+}
+
+/** Re-attach the recipe tables. Returns null for anything unreadable. */
+export function hydrateFireResult(sr) {
+  if (!sr || !Array.isArray(sr.slots)) return null;
+  return {
+    ...sr,
+    slots: sr.slots.map((s) => ({ ...s, glaze: GLAZE_BY_ID[s.id] ?? null })),
+  };
+}
+
+/**
+ * Which glaze occupies each of the three field channels.
+ *
+ * The shader pairs channel i of the glaze texture with slot uniform i,
+ * so the channel positions are part of the surface. New archives carry
+ * the positional map including the nulls (`slotIds`). Old saves only
+ * have the compacted display list — it followed the channels that
+ * actually held paint, in channel order — so it is walked back across
+ * the painted channels of the restored field rather than assumed to
+ * start at channel 0. A compacted list with no usable field falls back
+ * to positional indexing, which is what every ordinary contiguous
+ * dipping used.
+ */
+function resolveSlotGlazes(p, field) {
+  if (Array.isArray(p.slotIds) && p.slotIds.length === SLOTS) {
+    return p.slotIds.map((id) => (id ? GLAZE_BY_ID[id] ?? null : null));
+  }
+  const ids = (p.glazes ?? [])
+    .map((id) => GLAZE_BY_ID[id])
+    .filter(Boolean);
+  if (field && ids.length) {
+    const out = [null, null, null];
+    let n = 0;
+    for (let i = 0; i < SLOTS && n < ids.length; i++) {
+      if (field.hasPaint(i)) out[i] = ids[n++];
+    }
+    if (n === ids.length) return out;
+  }
+  return [0, 1, 2].map((i) => GLAZE_BY_ID[p.glazes?.[i]] ?? null);
+}
+
+/**
+ * Re-fire a piece whose save predates the stored verdict.
+ *
+ * This is the best the surviving data allows, not a guess and not a
+ * default: the layers, their coverage and their thickness are all
+ * measured off the field that came back from the save, against the
+ * saved schedule and the saved body. Thumbnail-era fields are softer
+ * than the originals, so the numbers move a little — that is the
+ * resolution of the data, and it is a far closer surface than the
+ * recipe's unfired default colour. Missing schedule fields are filled
+ * from the defaults so an ancient entry can never feed NaN into the
+ * shader, and the body's own expansion coefficient is used for the
+ * craze line (the kiln firing carried the same value via Clay.metrics).
+ */
+function refireFromField(game, c, body, glazes, schedule) {
   const gs = game.field.stats();
   const layers = [];
   for (let i = 0; i < SLOTS; i++) {
@@ -38,9 +112,24 @@ function surface(game, c, body, glazes, schedule) {
       meanThick: gs.meanThick?.[i] ?? 0.12,
     });
   }
-  const sch = schedule ?? game._viewing?.fire ?? {};
+  /* The gallery's fire record keeps the appearance-relevant fields
+     (peak, atmosphere, cooling, soak, crystal hold) but never the ramp —
+     the ramp only feeds the thermal-shock branch of fire(), which can
+     return a DESTROYED verdict with an empty slot list and blank the
+     whole surface. A retrieved piece is on the shelf precisely because it
+     survived, so an invented steep default ramp (110 C/h against a
+     thick snapshot wall) must not destroy it on the second fire.
+     Reconstruct the same wall-aware safe ramp the Guild schedule uses;
+     an explicitly stored ramp always wins. Missing fields otherwise come
+     from the defaults so an ancient entry can never feed NaN into the
+     shader. */
+  const metrics = c.metrics();
+  const wall = Math.max(0.18, metrics.meanWall ?? 0.4);
+  const shockLimit = (230 / wall) * 0.55;
+  const safeRamp = Math.round(clamp(shockLimit * 0.75, 30, 320));
+  const sch = { ...defaultSchedule(), ...(schedule || {}), ramp: schedule?.ramp ?? safeRamp };
   const res = layers.length
-    ? fireGlaze(layers, { ...sch }, { meanWall: c.metrics().meanWall, body })
+    ? fireGlaze(layers, sch, { ...metrics, coe: body?.coe ?? metrics.coe ?? BODY_COE })
     : null;
   applyFireResult(game.mat, res, glazes);
   return res;
@@ -49,51 +138,65 @@ function surface(game, c, body, glazes, schedule) {
 /**
  * Put a saved piece back on the pot mesh, exactly as it came out.
  *
- * "Exactly" is now the literal claim. Pieces fired since the exact
- * snapshot went in carry the whole 192x160 field deflated, and it is
- * read back byte for byte; older ones, and any saved where
- * CompressionStream was missing, still carry the 64x48 thumbnail and
- * come back a little softer, which is the best that data allows.
+ * The surface is rebuilt in three honest steps:
  *
- * The thumbnail is applied first either way, so the pot on the wheel is
- * right immediately, and the exact field replaces it a few milliseconds
- * later when the inflate finishes — the surface is re-fired from it,
- * because coverage and thickness are measured off the field and the
- * fired look follows from those.
+ *  1. The clay snapshot rebuilds the profile, and `pb.update` uploads it
+ *     to the profile texture the vertex shader revolves. `build` alone
+ *     fills the CPU meridian tables but leaves the GPU texture holding
+ *     the previous piece's shape and arc mapping — the "the glaze is
+ *     somebody else's pot" first frame.
+ *  2. The glaze field is put into a known state synchronously: the coarse
+ *     thumbnail when the archive has one (new archives keep it beside
+ *     the exact snapshot; old saves have only it), otherwise an explicit
+ *     empty push. Nothing is ever left showing the previous piece's
+ *     texture. The stored kiln verdict — or, for old archives, one
+ *     best-effort re-fire from the restored field — is applied to the
+ *     material in this same call, so the colours, run and craze are the
+ *     right piece's from the very first rendered frame.
+ *  3. The full 192x160 exact field inflates asynchronously into a PRIVATE
+ *     array and is committed only if this view is still the current one
+ *     (viewing identity plus a monotonic token). An earlier piece whose
+ *     inflate lands after the player clicked on never writes the shared
+ *     field. With a stored verdict the landing only sharpens the
+ *     per-cell thickness; the verdict is never recomputed.
+ *
+ * Returns a promise (`ready`) that resolves once the exact field — if
+ * any — has been committed (or was never needed). Card capture awaits
+ * it so even the fastest click produces the sharp, true surface.
  */
 export function dressPot(game, p) {
   const c = Clay.fromSnapshot(p.clay);
-  game.pb.build(c);
+  game.pb.update(c);
   /* The field has to be told which pot it is on.
      bindProfile is what gives it mY, mSide and mDown — the meridian the
      glaze lies along — and without it the restored field was being read
-     against the meridian of whatever was on the wheel a moment ago.
-     Coverage came out 0.8169 for a pot fired at 0.7702, which is not a
-     rounding error, it is the wrong pot's geometry. */
+     against the meridian of whatever was on the wheel a moment ago. */
   game.field.bindProfile(game.pb);
 
-  if (p.field && p.field.v === 2) {
-    /* An exact snapshot can only be read back asynchronously, and the
-       legacy restore() bails on it — it tests for `.d` and this has
-       `.z` — leaving whatever was in the field untouched. That meant the
-       live pot's glaze appeared on the shelf piece's shape for the few
-       milliseconds before the inflate landed: not a blank moment, a
-       WRONG one. Clearing first makes the intermediate state honest. */
-    game.field.data.fill(0);
-  } else {
-    game.field.restore(p.field);
-  }
-  game.field.upload?.();
-
   const body = BODIES.find((b) => b.id === p.body) ?? BODIES[0];
-  const glazes = [0, 1, 2].map((i) => GLAZE_BY_ID[p.glazes?.[i]] ?? null);
 
-  /* Re-fire it to get the surface back.
-     The look is a function of the schedule and of how much glaze was
-     actually on the pot, and the second half of that is not in the save
-     as a number — but it is in the field, which IS saved, so it is
-     measured back off the restored field rather than guessed at. */
-  const res = surface(game, c, body, glazes, p.fire);
+  /* A synchronous, this-piece field before anything can render. */
+  const thumb = p.field && p.field.d ? p.field : null;
+  if (thumb) {
+    game.field.restore(thumb);
+  } else {
+    // Exact-only archive (or no field at all): push the empty texture so
+    // the first frame is an honest bare body, never the last piece's
+    // glaze still resident in the GPU texture.
+    game.field.clear();
+  }
+
+  const glazes = resolveSlotGlazes(p, game.field);
+
+  /* The kiln verdict goes on verbatim when the archive carries it. */
+  const stored = hydrateFireResult(p.fireResult);
+  let res;
+  if (stored) {
+    applyFireResult(game.mat, stored, glazes);
+    res = stored;
+  } else {
+    res = refireFromField(game, c, body, glazes, p.fire);
+  }
 
   const u = game.mat.userData.u;
   u.uFired.value = 1; u.uWet.value = 0;
@@ -102,16 +205,36 @@ export function dressPot(game, p) {
   u.uBodyCol.value.set(body.color);
   u.uBodyCol2.value.set(body.color2);
 
-  /* ...and then the real thing, if this piece has one. */
-  if (p.field && p.field.v === 2) {
-    game.field.restoreExact(p.field).then((got) => {
-      if (!got || game._viewing !== p) return;   // they have moved on
-      game.field.upload?.();
-      surface(game, c, body, glazes);
-    }).catch(() => { /* the thumbnail is already on the wheel */ });
-  }
+  /* ...and then the exact field, if this piece has one. New archives
+     keep the thumbnail as p.field and carry the exact blob as
+     p.fieldExact; archives written by the intermediate exact-only build
+     carry it as p.field (v2). */
+  const exactSnap = p.fieldExact?.v === 2 ? p.fieldExact
+    : (p.field && p.field.v === 2 ? p.field : null);
 
-  return { clay: c, body, glazes: glazes.filter(Boolean), fireResult: res };
+  const seq = (game._viewSeq = (game._viewSeq ?? 0) + 1);
+  const isCurrent = () => game._viewing === p && game._viewSeq === seq;
+
+  const ready = (async () => {
+    if (!exactSnap) return false;
+    // Decode into a private buffer first: the shared field must not be
+    // mutated by an inflate that turns out to be stale.
+    const decoded = await game.field.decodeExact(exactSnap);
+    if (!decoded || !isCurrent()) return false;
+    if (!game.field.commitDecoded(decoded)) return false;
+    if (!isCurrent()) return false;
+    if (!stored) {
+      /* No stored verdict: the exact field is genuinely better data than
+         the thumbnail, so the one allowed re-fire happens here, still
+         inside this piece's turn. */
+      res = refireFromField(game, c, body, glazes, p.fire);
+      if (!isCurrent()) return false;
+    }
+    return true;
+  })().catch(() => false);
+  game._viewReady = ready;
+
+  return { clay: c, body, glazes: glazes.filter(Boolean), fireResult: res, ready };
 }
 
 /* ------------------------------------------------------------------ */

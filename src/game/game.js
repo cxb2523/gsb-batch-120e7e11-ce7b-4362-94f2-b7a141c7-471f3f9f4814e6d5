@@ -19,7 +19,7 @@ import * as SaveIO from './save.js';
 import { KILN_POS } from '../render/studio.js';
 import { EXPOSURE0, CAMERA } from '../core/engine.js';
 import { describeRequirements } from '../ui/hud.js';
-import { dressPot, drawCard, cropPot, handOver } from './piece.js';
+import { dressPot, drawCard, cropPot, handOver, serializeFireResult } from './piece.js';
 
 const ST = {
   TITLE: 'title', BRIEF: 'brief', THROW: 'throw', TRIM: 'trim',
@@ -534,6 +534,41 @@ export class Game {
       this._touches.clear(); this._pinch = null;
     });
     c.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    /* The shelf viewer's soft overlay keeps the pot visible to the right
+       of the reading panel, but #overlay is a full-viewport fixed layer
+       and its scrim receives the pointer events that would otherwise
+       reach the canvas — so the on-screen "Drag to turn it" hint had no
+       working drag. A gesture starting on the scrim itself (never on the
+       panel, whose buttons and scroll area keep their own events) turns
+       the piece with the same per-pixel ratio as the glaze-room banding
+       wheel; vertical movement tilts the camera. Headless HUD stubs have
+       no addEventListener, so this is guarded. */
+    const ov = this.hud.overlay;
+    if (ov && typeof ov.addEventListener === 'function') {
+      let vdrag = null;
+      ov.addEventListener('pointerdown', (e) => {
+        if (!this._viewing || e.target !== ov) return;
+        vdrag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        try { ov.setPointerCapture?.(e.pointerId); } catch { /* capture is nicety only */ }
+        document.body.classList.add('grabbing');
+      });
+      ov.addEventListener('pointermove', (e) => {
+        if (!vdrag || e.pointerId !== vdrag.id) return;
+        const dx = e.clientX - vdrag.x, dy = e.clientY - vdrag.y;
+        vdrag.x = e.clientX; vdrag.y = e.clientY;
+        this.pot.rotation.y += dx * BAND_RAD_PER_PX;
+        this.eng.rig.orbit(0, dy);
+      });
+      const vend = (e) => {
+        if (!vdrag) return;
+        if (e && e.pointerId != null && e.pointerId !== vdrag.id) return;
+        vdrag = null;
+        document.body.classList.remove('grabbing');
+      };
+      ov.addEventListener('pointerup', vend);
+      ov.addEventListener('pointercancel', vend);
+    }
 
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -2783,10 +2818,26 @@ export class Game {
         title: this.fireResult?.title ?? '',
         day: s.day - 1,
         body: this.body.id,
-        // only the layers that actually went on the pot
+        // Positional map of the three field channels, empty ones included.
+        // The shader pairs channel i with slot uniform i, so a compacted
+        // display list cannot be re-expanded by position; dressPot reads
+        // this map back first and only falls back to walking painted
+        // channels for saves written before it existed.
+        slotIds: this.slots.map((g) => g?.id ?? null),
+        // The compacted display list, kept for the card credits and for
+        // saves read by older builds / old archives.
         glazes: (this.fireResult?.slots ?? []).map((sl) => sl.id),
         clay: this.clay.snapshot(),
+        // The coarse 64x48 field goes in synchronously and is KEPT: it is
+        // the immediate, this-piece surface on retrieval while the exact
+        // field inflates. Old saves carry only this shape.
         field: this.field.snapshot(),
+        // The verdict itself — the surface the pot wore at the kiln mouth.
+        // Retrieval, the shelf view and the card all apply it verbatim;
+        // re-firing from the post-flow field is a different pot by
+        // construction (the flow solve moved the glaze during firing and
+        // the verdict's thickness stats were measured before that).
+        fireResult: serializeFireResult(this.fireResult),
         fire: {
           peak: this.schedule.peak, reduction: this.schedule.reduction, cooling: this.schedule.cooling,
           soak: this.schedule.soak, holdHrs: this.schedule.holdHrs, holdT: this.schedule.holdT,
@@ -2795,16 +2846,22 @@ export class Game {
       s.gallery.push(entry);
 
       /* The thumbnail above goes in immediately so the entry is never
-         half-written, and the real thing replaces it a few milliseconds
-         later. CompressionStream is async and there is no synchronous
-         way to deflate; 8ms is nothing, but it cannot be waited for
-         inside a function that has to return a saved game.
-         If it is not available — Safari before 16.4 — the thumbnail
-         simply stays, and the piece on the shelf is drawn a little
-         softer than it came out. Nothing breaks either way. */
+         half-written, and the full 192x160 field arrives a few
+         milliseconds later. CompressionStream is async and there is no
+         synchronous way to deflate; 8ms is nothing, but it cannot be
+         waited for inside a function that has to return a saved game.
+         The exact blob is stored ALONGSIDE the thumbnail as fieldExact
+         rather than replacing it: retrieval restores the thumbnail
+         synchronously (a correct, soft first frame) and commits the
+         exact field into the same shared field only after a view-token
+         check. If CompressionStream is missing (Safari before 16.4), the
+         thumbnail simply stays and the piece comes back a little softer
+         than it came out. Nothing breaks either way. The stored verdict
+         already carries the exact look, so the softer field only changes
+         per-pixel thickness resolution, never the colours/run/craze. */
       this.field.snapshotExact().then((exact) => {
         if (!exact) return;
-        entry.field = exact;
+        entry.fieldExact = exact;
         SaveIO.save(s);
       }).catch(() => { /* the thumbnail is already good */ });
     }
@@ -2933,8 +2990,19 @@ export class Game {
        player had spent the whole phase putting on it. The field is
        copied raw rather than through snapshot(), which downsamples
        192x160 to 64x48 and would hand back a blurred version of their
-       work. */
-    this._stash = this._stashPot();
+       work.
+
+       Stash the live working pot ONCE, when no view is already up.
+       showPiece is re-entered from the card's Back into the same piece
+       and can be entered twice in quick succession on two pieces;
+       re-stashing while a view is active would save the VIEWED piece's
+       field as if it were the player's live work, so backing out would
+       restore piece A instead of the pot they were throwing. */
+    if (!this._viewing) this._stash = this._stashPot();
+    /* dressPot assigns every view a fresh monotonic token and its
+       inflate compares against both the piece identity and that token
+       before committing a decoded field. Leaving the view (Back) bumps
+       the token again so any inflate still in flight is rejected. */
     this._viewing = p;
     /* The soft overlay deliberately leaves the room visible, which is
        the point — but it leaves the working panels visible too, and a
@@ -2943,7 +3011,8 @@ export class Game {
        panels themselves, so nothing has to be rebuilt to bring them
        back. */
     document.getElementById('hud')?.classList.add('viewing');
-    dressPot(this, p);
+    const dressed = dressPot(this, p);
+    this._viewReady = dressed.ready;
     this.pot.visible = true;
     this.pot.position.set(0, 0, 0);
     this.pot.rotation.y = 0;
@@ -2974,6 +3043,12 @@ export class Game {
 
     this.hud.bind('[data-a="b"]', () => {
       this.audio.click();
+      /* Retire the view before restoring: any inflate still in flight
+         sees the token move (and _viewing clear) and drops its private
+         decoded buffer without touching the shared field. */
+      this._viewSeq = (this._viewSeq ?? 0) + 1;
+      this._viewReady = null;
+      clearTimeout(this._cardT);
       this._viewing = null;
       document.getElementById('hud')?.classList.remove('viewing');
       this._restorePot(this._stash);
@@ -2991,9 +3066,21 @@ export class Game {
    * if they turned the pot to its good side, that is the side on the
    * card. toDataURL only sees the drawing buffer while it still holds
    * the frame, so the render and the grab happen in the same task.
+   *
+   * The build waits for this piece's exact-field inflate (dressPot's
+   * `_viewReady`) before grabbing, so a card opened on the fastest click
+   * still carries the sharp, true surface rather than the brief honest
+   * intermediate. Preview refreshes are generation-guarded: a debounced
+   * rebuild from an earlier keystroke can never paint over the newest
+   * preview, and a refresh whose card has been left drops its result.
    */
   showCard(p, back) {
-    const build = () => {
+    const build = async () => {
+      // The view may still be upgrading the coarse field to the exact
+      // snapshot. Wait for it, but never block a card forever if a
+      // runtime refused the stream.
+      const ready = this._viewReady;
+      if (ready && this._viewing === p) { try { await ready; } catch { /* the thumbnail is on screen */ } }
       const cap = document.getElementById('card-caption')?.value ?? '';
       const sig = document.getElementById('card-sign')?.value ?? '';
       this.eng.render(0.016);
@@ -3001,6 +3088,8 @@ export class Game {
       return drawCard(shot, p, cap, sig);
     };
 
+    const potterAttr = (this.save.potter ?? '')
+      .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     this.hud.openOverlay(`
       <div class="ov-kicker">Sign it</div>
       <div class="ov-title">A card for it</div>
@@ -3011,7 +3100,7 @@ export class Game {
             <textarea id="card-caption" rows="3" maxlength="140"
               placeholder="Third one this week. The first two are in the bin."></textarea></label>
           <label class="fl">Signed
-            <input id="card-sign" maxlength="28" placeholder="your name" value="${(this.save.potter ?? '').replace(/"/g, '&quot;')}"></label>
+            <input id="card-sign" maxlength="28" placeholder="your name" value="${potterAttr}"></label>
           <div class="ov-actions" style="margin-top:1.4em">
             <button class="btn primary" data-a="send">Save or share</button>
             <button class="btn" data-a="b">Back</button>
@@ -3020,7 +3109,18 @@ export class Game {
       </div>`, true);
 
     const img = document.getElementById('card-img');
-    const refresh = () => { img.src = build().toDataURL('image/png'); };
+    let cardGen = 0;
+    const refresh = async () => {
+      const my = ++cardGen;
+      try {
+        const card = await build();
+        // A newer keystroke rebuild, or leaving the card, wins.
+        if (my !== cardGen || !img || !img.isConnected) return;
+        img.src = card.toDataURL('image/png');
+      } catch (e) {
+        console.warn('celadon: card preview failed', e);
+      }
+    };
     refresh();
     for (const id of ['card-caption', 'card-sign']) {
       document.getElementById(id)?.addEventListener('input', () => {
@@ -3034,12 +3134,18 @@ export class Game {
       const sig = document.getElementById('card-sign')?.value ?? '';
       if (sig.trim()) { this.save.potter = sig.trim(); SaveIO.save(this.save); }
       const name = (p.title || 'celadon').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      const how = await handOver(build(), name || 'celadon', `${p.title || 'A pot'} — made in CELADON`);
+      const how = await handOver(await build(), name || 'celadon', `${p.title || 'A pot'} — made in CELADON`);
       if (how === 'downloaded') this.hud.toast('Saved to your downloads.', 'good');
       else if (how === 'shared') this.hud.toast('Sent.', 'good');
+      else if (how === 'cancelled') { /* the share sheet was dismissed */ }
       else if (how === 'failed') this.hud.toast('Could not make the picture.', 'hot');
     });
-    this.hud.bind('[data-a="b"]', () => { this.audio.click(); back(); });
+    this.hud.bind('[data-a="b"]', () => {
+      this.audio.click();
+      clearTimeout(this._cardT);
+      cardGen++;             // invalidate any in-flight preview rebuild
+      back();
+    });
   }
 
   /** Copy the live pot aside before the viewer dresses it in an old one. */
@@ -3061,7 +3167,10 @@ export class Game {
     if (!st) return;
     this.field.data.set(st.field);
     this.field._push?.();
-    if (this.clay) this.pb.build(this.clay);
+    // dressPot uploaded the VIEWED piece's profile into the GPU texture;
+    // rebuild AND upload the live working clay's profile so the wheel
+    // pot's shape and arc mapping return with its field.
+    if (this.clay) this.pb.update(this.clay);
     const u = this.mat.userData.u;
     u.uFired.value = st.fired; u.uWet.value = st.wet;
     u.uBisque.value = st.bisque; u.uVitrified.value = st.vitrified;

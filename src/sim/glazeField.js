@@ -527,10 +527,20 @@ export class GlazeField {
     }
   }
 
-  /** Read back a v2 snapshot. Async, for the same reason. */
-  async restoreExact(snap) {
-    if (!snap || snap.v !== 2 || !snap.z) return false;
-    if (typeof DecompressionStream !== 'function') return false;
+  /**
+   * Decode a v2 snapshot into a PRIVATE array.
+   *
+   * The decompressed data is written into a fresh Float32Array rather
+   * than into this.data. Retrieval switches pieces quickly and the
+   * decompression is async: if an earlier piece's inflate wrote straight
+   * into the shared field it would overwrite the piece the player has
+   * since stopped on, even when the caller's `.then` guard refused to
+   * re-surface. The caller commits the returned array only when its view
+   * is still current (see commitDecoded).
+   */
+  async decodeExact(snap) {
+    if (!snap || snap.v !== 2 || !snap.z) return null;
+    if (typeof DecompressionStream !== 'function') return null;
     try {
       const bin = atob(snap.z);
       const raw = new Uint8Array(bin.length);
@@ -544,20 +554,34 @@ export class GlazeField {
       const cells = N / 4;
       if (planar.length !== N) {
         console.warn(`celadon: snapshot is ${planar.length} bytes, this field is ${N}`);
-        return false;
+        return null;
       }
+      const out = new Float32Array(N);
       for (let c = 0; c < 4; c++) {
         const scale = c === 3 ? 1 : 0.7;
         for (let k = 0; k < cells; k++) {
-          this.data[k * 4 + c] = (planar[c * cells + k] / 255) * scale;
+          out[k * 4 + c] = (planar[c * cells + k] / 255) * scale;
         }
       }
-      this._push();
-      return true;
+      return out;
     } catch (e) {
       console.warn('celadon: could not read the exact snapshot', e);
-      return false;
+      return null;
     }
+  }
+
+  /** Commit a privately decoded snapshot to the live field and push it. */
+  commitDecoded(arr) {
+    if (!arr || arr.length !== this.data.length) return false;
+    this.data.set(arr);
+    this._push();
+    return true;
+  }
+
+  /** Read back a v2 snapshot. Async, for the same reason. */
+  async restoreExact(snap) {
+    const arr = await this.decodeExact(snap);
+    return arr ? this.commitDecoded(arr) : false;
   }
 
   snapshot(sw = 64, sh = 48) {

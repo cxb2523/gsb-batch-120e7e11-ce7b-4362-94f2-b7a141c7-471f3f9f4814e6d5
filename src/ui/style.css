@@ -639,7 +639,13 @@ input[type=range]::-moz-range-thumb{width:11px;height:11px;border:0;border-radiu
   background:linear-gradient(100deg,rgba(46,33,24,.50) 0%,rgba(46,33,24,.38) 38%,
                              rgba(46,33,24,.10) 66%,rgba(46,33,24,0) 100%);
   backdrop-filter:blur(1.5px);
+  /* The scrim doubles as the viewer's drag surface (see Game's overlay
+     pointer handlers): a touch drag on the clear side turns the pot and
+     must not scroll/zoom the page. The reading panel keeps its own
+     scrolling with touch-action:auto below. */
+  touch-action:none;
 }
+#overlay.soft #ov-inner{ touch-action:auto; }
 #ov-inner{
   /* 880px inside a 1333px window is 66% of the width, and the result of
      leaving that third empty was not a roomier card — it was a NARROWER
